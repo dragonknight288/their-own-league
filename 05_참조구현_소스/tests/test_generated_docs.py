@@ -55,8 +55,8 @@ def test_formal_patent_spec_structure_and_fixes():
     ]:
         assert tag in full_txt, f"Missing KIPO section {tag}"
 
-    # All 52 claims present
-    for n in range(1, 53):
+    # All 54 claims present
+    for n in range(1, 55):
         assert f"【청구항 {n}】" in full_txt, f"Missing Claim {n}"
 
     # Extract each claim text carefully
@@ -72,7 +72,8 @@ def test_formal_patent_spec_structure_and_fixes():
         elif cur_c is not None and p.text.strip():
             claims[cur_c] = p.text.strip()
 
-    assert len(claims) == 52
+    assert len(claims) == 54
+    assert "실시예 15" in full_txt and "기업 서비스 주체" in claims[53] and "기업 간 연방 게이트웨이" in claims[54]
     # Fixed dependencies (Claims 43, 46, 47, 48 -> 제1항에 있어서)
     for c_idx in (43, 46, 47, 48):
         assert claims[c_idx].startswith("제1항에 있어서,"), f"Claim {c_idx} dependency not fixed: {claims[c_idx][:40]}"
@@ -99,7 +100,7 @@ def test_patent_companion_doc():
     doc = docx.Document(str(COMPANION_OUT))
     txt = _doc_text(doc)
     assert "1020260076355" in txt
-    assert "청구항 49~52" in txt
+    assert "청구항 49~54" in txt
     assert "부록 A" in txt and "부록 D" in txt
 
 
@@ -185,7 +186,7 @@ def test_claude_filing_package_upgraded():
         for m in [re.match(r"^【(\d{4})】", p.text.strip())]
         if m is not None
     ]
-    assert nums == list(range(1, 268))
+    assert nums == list(range(1, 270))
 
     core_claims = [
         int(m.group(1))
@@ -193,19 +194,20 @@ def test_claude_filing_package_upgraded():
         for m in [re.match(r"^【청구항 (\d+)】$", p.text.strip())]
         if m is not None
     ]
-    assert core_claims == list(range(1, 38))
+    assert core_claims == list(range(1, 39))
     assert "롤링(rolling) 시간당 제1 상한" in core_txt
     assert "전이 마커를 선기록하여" in core_txt
     assert "주인 지시가 입력되면" in core_txt
     assert "실시예 13 — 토픽 룸" in core_txt
     assert "실시예 14 — 롤링 24시간 속도 제한" in core_txt
+    assert "실시예 15 — 다중 주체" in core_txt
 
     ref_nums = {r.cells[0].text.strip(): r.cells[1].text.strip() for r in core_doc.tables[1].rows}
     for code in ("1000", "1010", "1020", "1030", "1040", "1050", "1060", "1070"):
         assert code in ref_nums
 
     # 2. Divisional 1..4: exact claim counts and 0 orphan images
-    for div_path, expected_count in ((div1_path, 8), (div2_path, 9), (div3_path, 9), (div4_path, 14)):
+    for div_path, expected_count in ((div1_path, 10), (div2_path, 10), (div3_path, 9), (div4_path, 14)):
         assert _count_images(div_path) == 0, f"Orphan images remain in {div_path.name}"
         dd = docx.Document(str(div_path))
         c_list = [
@@ -226,8 +228,8 @@ def test_claude_filing_package_upgraded():
 
     # 3. Complete standalone Divisional Specs 1..4 (Full Detailed Description + Specific Claims + Abstract + 15 Figures)
     full_divs = [
-        (claude_dir / "특허출원 명세서 (분할1_업무·하이브리드_완전체).docx", 8, "도 7", "하이브리드 게이트웨이"),
-        (claude_dir / "특허출원 명세서 (분할2_페르소나_완전체).docx", 9, "도 10", "머클 트리 루트 해시"),
+        (claude_dir / "특허출원 명세서 (분할1_업무·하이브리드_완전체).docx", 10, "도 7", "하이브리드 게이트웨이"),
+        (claude_dir / "특허출원 명세서 (분할2_페르소나_완전체).docx", 10, "도 10", "머클 트리 루트 해시"),
         (claude_dir / "특허출원 명세서 (분할3_현실연동_완전체).docx", 9, "도 11", "이벤트 트윈 객체"),
         (claude_dir / "특허출원 명세서 (분할4_토픽룸·방규칙_완전체).docx", 14, "도 14", "토픽 룸"),
     ]
@@ -247,7 +249,7 @@ def test_claude_filing_package_upgraded():
             for m in [re.match(r"^【(\d{4})】", p.text.strip())]
             if m is not None
         ]
-        assert fnums == list(range(1, 268))
+        assert fnums == list(range(1, 270))
         fc_list = [
             int(m.group(1))
             for p in fdoc.paragraphs

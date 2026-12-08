@@ -509,6 +509,16 @@ def generate_patent_formal(blocks: list[tuple[str, int, Any]]) -> None:
                     "진행 중이던 에이전트 간 자동 조율, 기존 정책 기본값 및 보안 실드 모듈 동작에 우선하여 즉시 해당 스레드의 추가 자동 발송을 차단하고 "
                     "신규 지시 주기를 적용하며, 그 지시 적용 이력을 감사 기록부에 남긴다."
                 )
+                doc.add_heading("실시예 15 — 다중 주체(기업 서비스 · 업무종사자 · 개별 AI 인턴) 개별 개성 조인 및 개인-기업 · 기업-기업 메쉬 중계", level=3)
+                emit_numbered(
+                    "릴레이 서버는 개인 사용자 단말의 개인 주체 에이전트뿐만 아니라, 기업의 업무종사자 주체 에이전트, 기업의 대외 고객응대·예약·물류 서비스를 담당하는 기업 서비스 주체 에이전트, "
+                    "및 동일 조직 내 직무·성향별로 복수 생성되어 개별 개성 프로파일을 가지는 제1·제2 인공지능 인턴 에이전트 인스턴스까지 동일한 등록·서명·정책 엔진 상에 수용한다. "
+                    "모든 참가 에이전트는 각자 페르소나 명칭, 역할, 응대 스타일·특성, 서비스 범위 및 대행 고지 표시를 포함하는 개별 개성 프로파일과 독립된 서명·암호화 키쌍을 보유한다. "
+                    "특히 기업 서비스 주체 및 인공지능 인턴 에이전트가 등록될 때, 릴레이 서버는 비개인 조직 도메인 식별자 및 책임 감독자 에이전트 식별자의 존재를 필수 검증하여 미지정 등록을 거부하고, "
+                    "감독자 에이전트의 퇴사 또는 자격 상실 시 사전 지정된 후임 감독자에게 감독권을 승계하거나 후임 미지정 시 피감독 서비스·인턴 에이전트의 키 및 페어링을 함께 정지시킨다. "
+                    "이에 따라 개인-개인(P2P) 조율은 물론, 개인 주체와 기업 서비스·인턴 간의 개인-기업(B2C) 조율에서는 상대 기업 도메인의 조직 상한 정책을 자동 결합하고, "
+                    "서로 다른 제1 기업 도메인과 제2 기업 도메인 간의 기업-기업(B2B) 조율에서는 양측 조직 상한 정책의 더 엄격한 교집합과 기업 간 연방 게이트웨이의 내부 원가·사번 필드 제거 및 양측 해시 감사 연계를 강제한다."
+                )
             doc.add_heading(fixed, level=2)
         elif is_sub_h:
             doc.add_heading(fixed, level=3)
@@ -549,6 +559,14 @@ def generate_patent_formal(blocks: list[tuple[str, int, Any]]) -> None:
             52,
             "제11항에 있어서, 상기 릴레이 수단은, 정책 변경 확인 응답의 유효성을 릴레이 원장 기록 시각을 단일 기준으로 판정하고 허용 범위 초과가 연속 누적되면 시계 불신 표기를 부여하는 시각 검증부; 에이전트 서명 키의 분실·파괴 시 주인 서명의 복구 봉투에 의해 소정 지연 기간 경과 후 키를 교체하고 지연 기간 중 페어링 상대 주인에게 비동의 간주 금지 방식의 풀(pull) 복구 통지를 제공하는 키 복구부; 릴레이 수신 시각 기준 롤링 24시간 창의 발송량을 검사하여 거부 시도를 산입하지 않고 다음 발송 가능 예상 시각을 반환하는 속도 제한부; 및 미확인 통지 항목의 상태 변경과 에스컬레이션 봉투 발송에 앞서 원장에 전이 마커를 선기록하여 원자적 전이를 수행하고 재시작 시 미완 전이를 복구하는 큐 관리부를 포함하는, 개인비서 에이전트 간 조율 중계 시스템.",
         ),
+        (
+            53,
+            "제1항에 있어서, 상기 에이전트들은 개인 단말의 개인 주체, 조직의 업무종사자 주체, 기업의 대외 서비스를 대리하는 기업 서비스 주체 및 직무·성향별로 복수 인스턴스화되어 개별 개성 프로파일을 갖는 인공지능 인턴 주체 중 어느 하나 이상을 포함하고; 상기 릴레이는 기업 서비스 주체 또는 인공지능 인턴 주체의 등록 요청 시 비개인 조직 도메인 식별자 및 책임 감독자 에이전트 식별자의 바인딩을 필수 검증하며, 감독자 에이전트의 자격 상실 또는 퇴직 사건 수신 시 후임 감독자가 지정되어 있으면 감독권을 승계하고 후임 감독자가 없으면 해당 피감독 서비스·인턴 에이전트의 서명 키 및 페어링을 연동 정지시키는 것을 특징으로 하는 방법.",
+        ),
+        (
+            54,
+            "제53항에 있어서, 서로 다른 조직 도메인에 속한 제1 기업 주체(기업 서비스 또는 인공지능 인턴 포함)와 제2 기업 주체 간 조율 또는 개인 주체와 기업 주체 간 조율 시, 상기 릴레이는 송신 측 도메인의 조직 상한 정책과 수신 측 도메인의 조직 상한 정책의 교집합으로부터 최소 허용 공개등급 및 최소 정보 분류등급 상한을 산출하여 상기 2차 판정에 강제하고, 기업 간 연방 게이트웨이는 양측 조직 승인 확인 후 내부 원가·사번 필드를 제거하여 정제 해시를 양 도메인 감사 기록에 연계하는 것을 특징으로 하는 방법.",
+        ),
     ]
     for c_num, c_body in new_claims:
         add_kipo_bracket(doc, f"【청구항 {c_num}】")
@@ -572,7 +590,7 @@ def generate_patent_formal(blocks: list[tuple[str, int, Any]]) -> None:
         add_embedded_png(doc, png, caption=fig_captions[i], width_in=5.5)
 
     doc.save(str(OUT_PATENT_FORMAL))
-    print(f"Generated {OUT_PATENT_FORMAL} (52 claims, 13 figures, {para_num-1} numbered paragraphs)")
+    print(f"Generated {OUT_PATENT_FORMAL} (54 claims, 13 figures, {para_num-1} numbered paragraphs)")
 
 
 # ---------------------------------------------------------------------------
@@ -602,7 +620,7 @@ def generate_patent_companion(blocks: list[tuple[str, int, Any]]) -> None:
         ["청구항 44 & §18.2 주체 오류 수정", "'상기 릴레이의 서명 키가 분실·파괴되어'로 기재되어 제1항(a) 에이전트 키 등록 구성과 충돌", "'상기 에이전트의 등록된 서명 키가 분실 또는 파괴되어'로 정정하여 제1항 및 §18.2와 완전 일치"],
         ["청구항 34 '동결(frozen)' 상태 명세서 뒷받침 보강", "청구항 34는 7상태(동결 포함)를 청구하나 상세 설명 §14.3은 6상태만 열거 (명세서 뒷받침 요건 위험)", "§14.3, §14.4 및 실시예 11에 frozen(동결) 상태와 2가지 동결 전이 경로(종료 후 읽기 전용 전이, 24시간 사회자 미선출 동결) 명시"],
         ["청구항 26 vs KR 10-2026-0076355 방어 강화", "선행문헌(링크브릭스호라이즌에이아이)의 서버형 페르소나 그래프와 차별점 명시 강화 필요", "§13.1·§13.3 및 청구항 26에 '외부 서버에 페르소나 그래프 업로드 없이 주인 단말에만 배타적 보관' 명시"],
-        ["핵심 누락 청구항 신설 (청구항 49~52)", "v1.0 확정 롤링 24h 속도제한, 지배 전제(주인 지시 최우선), 토픽 룸(2층 메쉬), 원장·큐 시스템 청구항 부재", "청구항 49(롤링 속도제한·거부 미산입), 50(지배 전제), 51(토픽 룸), 52(제11항 시스템 확장) 신설 및 실시예 13~14 추가"],
+        ["핵심 누락 청구항 신설 (청구항 49~54)", "v1.0 확정 롤링 24h 속도제한, 지배 전제(주인 지시 최우선), 토픽 룸(2층 메쉬), 원장·큐 시스템 및 다중 주체 B2C/B2B 메쉬 청구항 부재", "청구항 49(롤링 속도제한·거부 미산입), 50(지배 전제), 51(토픽 룸), 52(제11항 시스템 확장), 53~54(기업 서비스·AI 인턴 다중 주체·개별 개성 및 B2C/B2B 양측 조직 상한 교집합) 신설 및 실시예 13~15 추가"],
         ["표기 통일 및 공란 유지", "'매쉬'/'메쉬' 혼용, 초대 유효기간 72시간 vs v1.0 10분 차이 정리", "전 문서 '메쉬' 통일, §4 초대 10분/72시간 변형 조화, 출원인·발명자 공란 유지"],
     ]
     add_styled_table(doc, improvements, font_size=8.5)
@@ -640,13 +658,14 @@ def generate_patent_companion(blocks: list[tuple[str, int, Any]]) -> None:
         else:
             st = "List Bullet" if 546 <= idx <= 549 or 552 <= idx <= 554 else "Normal"
             if idx == 550:
-                txt = txt.replace("청구항 1~48을 포함한다.", "청구항 1~52를 포함한다.")
+                txt = txt.replace("청구항 1~48을 포함한다.", "청구항 1~54를 포함한다.")
             doc.add_paragraph(txt, style=st)
 
     doc.add_heading("부록 D. 출원 전 최종 체크리스트", level=2)
     t4_data = copy_table_data(t_map[4])
     t4_data.append(["17", "청구항 43·44·46~48 인용/키 주체 오류 수정 및 청구항 49~52 신설·명세서 정합성 점검", "완료 (v1.1 제출용)"])
     t4_data.append(["18", "내부 작업 태그(N-P/P-NEW/동동 등) 명세서 본문 제거 및 KIPO 【】 서식화", "완료 (v1.1 제출용)"])
+    t4_data.append(["19", "다중 주체(기업 서비스·AI 인턴 1/2)·개별 개성 및 B2C/B2B 교차 상한 청구항 53~54 · 실시예 15 반영", "완료 (v1.2 제출용)"])
     add_styled_table(doc, t4_data, font_size=8.5)
 
     doc.add_heading("부록 E. 미확정·연기 참고 항목", level=2)
@@ -917,12 +936,41 @@ def generate_design_final(blocks: list[tuple[str, int, Any]]) -> None:
 
     # 2) Sections 1..15 (P[39] .. P[535], T[1] .. T[58])
     in_body = False
+    inserted_12_8 = False
     for btype, bidx, bobj in blocks:
         if btype == "p" and bidx == 39:
             in_body = True
         if btype == "p" and bidx == 536:  # Stop right before old 부록 A
             break
         if in_body:
+            if not inserted_12_8 and btype == "p" and getattr(bobj, "text", "").strip().startswith("13."):
+                inserted_12_8 = True
+                doc.add_heading("12.8 다중 주체 · 개별 개성 비서 인스턴스 및 P2P · B2C · B2B 메쉬 아키텍처", level=2)
+                doc.add_paragraph(
+                    "그들만의 리그는 개인 사용자의 1인 비서에 한정되지 않고, 기업의 고객응대·예약·물류 등 서비스 비서("
+                    "company_service), 사내 업무종사자 개인 인스턴스(employee), 그리고 업무종사자 또는 조직 관리자가 "
+                    "감독하는 개별 AI 에이전트 인스턴스(ai_agent_intern: 예 인턴 1, 인턴 2 등)까지 동일한 등록·서명·정책 엔진 위로 조인할 수 있다."
+                )
+                doc.add_paragraph(
+                    "모든 비서 인스턴스는 고유한 Ed25519/X25519 키쌍과 AssistantPersonality(페르소나명, 역할, 응대 스타일, 특성, "
+                    "서비스 범위, AI/대행 고지, 단말 Salted Merkle Root)를 가지며, 개인 간 P2P, 개인↔기업 B2C, 기업↔기업 B2B 메쉬를 단일 프로토콜로 완성한다."
+                )
+                add_styled_table(
+                    doc,
+                    [
+                        ["주체 유형 (actor_type)", "소속 · 감독 요건", "개별 개성 · 메쉬 연동 범위"],
+                        ["personal (개인 비서)", "개인 단말 소유자 단독(domain_id=personal)", "P2P(개인↔개인) 및 B2C(개인↔회사 서비스/담당자/인턴), Salted Merkle 선택 공개"],
+                        ["employee (업무종사자 비서)", "사내 도메인(organization_id) + IdP/SCIM 계정 연동", "사내 메쉬, B2C 담당 응대, B2B 협업, 퇴사 시 5분 내 회수·후임 인계"],
+                        ["company_service (회사 서비스 비서)", "비개인 도메인(organization_id) + service_id + supervisor_assistant_id 필수", "기업 공식 대외 서비스 채널, 감독자 퇴사 시 후임 승계 또는 미지정 시 자동 정지"],
+                        ["ai_agent_intern (AI 인턴 1, 2…)", "비개인 도메인(organization_id) + 인간/정식 감독자(supervisor_assistant_id) 필수", "영업 인턴 1·구매 인턴 2 등 직무·성향별 다중 인스턴스 조인, 토픽 룸 및 B2B 상한(OrgA∩OrgB) 적용"],
+                    ],
+                    font_size=8.5,
+                )
+                doc.add_paragraph(
+                    "[B2C 및 B2B 교차 도메인 상한 교집합 원칙] 개인↔기업(B2C) 통신에서는 상대 기업 도메인의 org_ceiling이 함께 적용되며, "
+                    "기업 A↔기업 B(B2B) 통신에서는 릴레이 2차 검사 시 양측 조직 상한(OrgA ∩ OrgB)의 최소 허용 등급과 분류 상한이 강제된다. "
+                    "또한 B2BFederationPair 게이트웨이 경유 시 양측 조직 승인 확인 및 내부 원가·마진·사번 필드 자동 제거와 이중 감사 원장 기록이 실행된다."
+                )
             emit_block(btype, bidx, bobj)
 
     # 3) Move §16, §17, §18.1..18.11 (P[561..765]) AND §18.12..18.19 (P[780..831]) BEFORE Appendices!
@@ -952,11 +1000,11 @@ def generate_design_final(blocks: list[tuple[str, int, Any]]) -> None:
     impl_rows = [
         ["모듈 경로", "아키텍처 대응 절", "핵심 책임 및 검증 항목"],
         ["tol_core/crypto.py", "§3.1 · §4.1 · §7.3 · §16.4", "Ed25519 키 생성·지문, 6자리 SAS 코드, RFC 8785 정규 JSON 서명, 24h 키 회전 이중 서명 페이로드, X25519+HKDF+AES-GCM E2E 봉인, Salted Merkle 선택적 공개 증명, 2-of-2 이중봉인 귓속말, 토픽 룸 에폭 키·버킷 패딩(256B~16KB)"],
-        ["tol_core/models.py", "§4 · §6 · §14 · §15", "다축 등급 모델(DisclosureLevel/PrecisionLevel/AIOpsApprovalLevel/AutomationLevel/PersonaMode), Envelope, PolicyObject(hard_max_level), 7상태 TwinState"],
-        ["tol_core/policy_engine.py", "§1.6 · §6.3 · §7.4 · §12.5", "지배 전제 P-17/P-18, 필드별 L0~L3 산정·불일치 차단, L3 자동발송 구조적 금지, 조직∩개인 교집합 상한, 비대칭 정책 변경, 롤링 24h(100/h·500/d) 거부 미산입 속도제한"],
-        ["tol_core/client.py · transports.py · tools.py", "§5.1 · §5.2 · §7.5", "어댑터 키 격리(KeyVault), mesh_* 연산(mesh_rotate_keys·mesh_room_post 포함), HTTP 5xx 백오프·429 추출, 커서 폴링·중복 제거, 수신 봉투 데이터-지시 격리(프롬프트 주입 방어)"],
-        ["tol_relay/service.py · app.py · persistence.py", "§3 · §7 · §8.2", "FastAPI REST + WS /v1/stream 중립 릴레이(/healthz, /v1/assistants/rotate 24h 중첩 회전, /v1/rooms/*, /v1/twins/*), nonce 소유 증명, 10분 1회용 초대 링크(3회 재발급 상한), 3조건 페어링 상태기계, TOL_RELAY_DB_PATH 기반 SQLite 영속 백엔드"],
-        ["tol_relay/hybrid_gateway.py", "§12 · AT-17~24", "IdP/SCIM 퇴직 회수·인계, 관리자 본문 열람 차단, 하이브리드 브리지 L2->L1 바쁨 블록 정제 및 양측 해시 연계 감사"],
+        ["tol_core/models.py", "§4 · §6 · §12.8 · §14 · §15", "다축 등급 모델(DisclosureLevel/PrecisionLevel/AIOpsApprovalLevel/AutomationLevel/PersonaMode), 다중 주체(AssistantActorType: personal/employee/company_service/ai_agent_intern) 및 AssistantPersonality, Envelope, PolicyObject(hard_max_level), 7상태 TwinState"],
+        ["tol_core/policy_engine.py", "§1.6 · §6.3 · §7.4 · §12.5", "지배 전제 P-17/P-18, 필드별 L0~L3 산정·불일치 차단, L3 자동발송 구조적 금지, 조직∩개인 및 B2B 양측 조직(OrgA∩OrgB) 교집합 상한, 비대칭 정책 변경, 롤링 24h(100/h·500/d) 거부 미산입 속도제한"],
+        ["tol_core/client.py · transports.py · tools.py", "§5.1 · §5.2 · §7.5 · §12.8", "어댑터 키 격리(KeyVault), mesh_* 연산(다중 주체·개성 등록, mesh_rotate_keys, mesh_room_post 포함), HTTP 5xx 백오프·429 추출, 커서 폴링·중복 제거, 수신 봉투 데이터-지시 격리(프롬프트 주입 방어)"],
+        ["tol_relay/service.py · app.py · persistence.py", "§3 · §7 · §8.2 · §12.8", "FastAPI REST + WS /v1/stream 중립 릴레이(/healthz, /v1/directory/{domain_id}, /v1/assistants/rotate 24h 중첩 회전, /v1/rooms/*, /v1/twins/*), 서비스·인턴 감독자 요건 검증, B2C/B2B 양측 조직 상한 교집합, TOL_RELAY_DB_PATH 기반 SQLite 영속 백엔드"],
+        ["tol_relay/hybrid_gateway.py", "§12 · §12.8 · AT-17~24", "IdP/SCIM 퇴직 회수·후임 인계(감독 중인 서비스·AI 인턴 승계/정지 포함), 관리자 본문 열람 차단, 하이브리드 브리지 L2->L1 정제, B2BFederationPair 기업간 연방 전송 및 양측 해시 연계 감사"],
         ["tol_relay/persona_reality.py", "§14 · §15", "단말 전용 5계층 페르소나 엔진(device_salt Salted Merkle 선택 공개·raw emotion 차단), PL-0~PL-4 단계적 공개·셀 확장·만남 세션, 7상태 이벤트 트윈 CAS(prev_head 409) event_chain·현장 체크인(onsite_pending->onsite)·플로어 중계·2-of-2 귓속말 공동 열람"],
         ["tol_relay/wakeup_transport.py", "§5.3 · 특허 §15", "본문 미포함 존재 신호 Pull-after-Push 브로커, 연결별 WakeupRules 제어, 상시 스트림 단절 시 폴링 폴백 및 복구"],
         ["tol_relay/topic_room.py", "§16", "2층 토픽 룸, 제네시스 해시, CAS(prev_head) event_chain, 입장 잠금 천장, 에폭 하이브리드 키 회전, 2단계 탈퇴, 1/2/3순위 승계(미지정·실패 시 동결), min(6*N,30) 연속 자동발신 상한, max(20,ceil(100/N)) 동적 예산, 사회자 지명(24h)·고정(최대 3)·발언 순서·이중봉인 귓속말"],
@@ -1003,7 +1051,8 @@ def generate_design_final(blocks: list[tuple[str, int, Any]]) -> None:
         "설계 일관성 해소: §11.1 OD-04 및 부록 A.3의 초대 유효기간을 v1.0 확정 규격(1회용 10분 초대 링크 + QR, 재발급 상한 3회)으로 통일하고, §5.2·§8.2에 POST /v1/pairings/{id}/confirm 및 WS /v1/stream, /v1/rooms 엔드포인트 추가.",
         "전달 개시·보안 규격 구체화: §5.3을 3계층 하이브리드 전달(WebSocket/SSE 상시 스트림·Pull-after-Push Wakeup·P-18 지시형 폴링)로 고도화하고, §6.1 다축(Multi-Axis) 등급 분리표, §4.1 RFC 8785 정규 JSON 서명 규격, §8.5 코어·확장 적합성 분리 및 부록 A.8 검증 완료 테스트 벡터 추가.",
         "미결 아키텍처 해소: OD-T1~OD-T5(토픽 룸 세부 규칙) 및 AS-Q14(긴급 메시지 다이제스트 예외) 확정 반영.",
-        "참조 구현 완성: tol_core 및 tol_relay 패키지 구현과 AT-01~AT-24 전 항목 자동화 테스트 검증 완료 (부록 A.9 참조).",
+        "다중 주체 · 개별 개성 메쉬 확장 (§12.8): 개인(personal)·업무종사자(employee)·회사 서비스(company_service)·AI 인턴(ai_agent_intern 1/2) 등록, AssistantPersonality 개성 프로파일, P2P·B2C·B2B(OrgA∩OrgB 교집합 및 B2BFederationPair) 지원 추가.",
+        "참조 구현 완성: tol_core 및 tol_relay 패키지 구현과 AT-01~AT-24 및 B2C/B2B 전 항목 자동화 테스트 검증 완료 (부록 A.9 참조).",
     ]:
         doc.add_paragraph(bullet, style="List Bullet")
 

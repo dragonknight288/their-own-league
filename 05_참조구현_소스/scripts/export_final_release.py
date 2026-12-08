@@ -1,4 +1,7 @@
-"""Assemble and verify the finalized v1.0 release bundle in `c:\\Data\\their-own-league_final`."""
+"""Assemble and verify the finalized v1.0 release bundle in `c:\\Data\\their-own-league_final`.
+
+Preserves `.git` and `.gitignore` inside the export directory when already initialized as a Git repo.
+"""
 
 from __future__ import annotations
 
@@ -34,7 +37,7 @@ def _copy_file(src: Path, dst: Path) -> None:
 def _ignore_junk(_dir: str, names: list[str]) -> set[str]:
     ignored: set[str] = set()
     for name in names:
-        if name in EXCLUDE_NAMES or any(name.endswith(s) for s in EXCLUDE_SUFFIXES):
+        if name in EXCLUDE_NAMES or name.startswith("~$") or any(name.endswith(s) for s in EXCLUDE_SUFFIXES):
             ignored.add(name)
     return ignored
 
@@ -46,9 +49,14 @@ def _copy_tree(src: Path, dst: Path) -> None:
 
 
 def main() -> None:
-    if TARGET.exists():
-        shutil.rmtree(TARGET)
     TARGET.mkdir(parents=True, exist_ok=True)
+    for child in list(TARGET.iterdir()):
+        if child.name in {".git", ".gitignore"}:
+            continue
+        if child.is_dir():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
 
     # 1. Design deliverables
     _copy_file(ROOT / "설계서 v1.0 최종본.docx", TARGET / "01_설계서" / "설계서 v1.0 최종본.docx")
@@ -109,13 +117,69 @@ def main() -> None:
     for sub in ("tol_core", "tol_relay", "testbed", "tests", "scripts"):
         _copy_tree(ROOT / sub, src_dir / sub)
 
-    # 6. Top-level release manifest
+    # 6. Top-level README & README_FINAL manifest (with full system overview + multi-actor P2P/B2C/B2B explanation)
     generated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    readme_text = f"""# 그들만의 리그 (Their Own League) v1.0 최종 배포·출원 확정 패키지
+    readme_text = f"""# 그들만의 리그 (Their Own League) v1.0
 
-생성 시각(UTC): `{generated_at}`
+> **개인 · 사내 · 기업 서비스 · AI 인턴 간 동의 기반 메쉬 네트워크 프로토콜 및 참조 구현 (P2P · B2C · B2B)**  
+> 최종 배포·출원 확정 패키지 생성 시각(UTC): `{generated_at}`
 
-## 1. 패키지 디렉터리 구성
+---
+
+## 1. 시스템 개요 (What is Their Own League?)
+
+**그들만의 리그(Their Own League, ToL)**는 개인 비서(`yesMeLord`, `Muse` 등)뿐만 아니라 **기업의 업무종사자 비서(`employee`)**, **회사 서비스 담당 비서(`company_service`: CS·예약·물류 등)**, 그리고 감독자 아래 직무·성향별로 개별화된 **AI 에이전트 인스턴스(`ai_agent_intern`: 인턴 1, 인턴 2 등)**가 **명시적 동의와 암호학적 통제 경계 안에서** 안전하게 연결·협업하는 **개방형 비서 메쉬 네트워크**입니다.
+
+이를 통해 단일 프로토콜 위에서 다음 세 가지 메쉬 토폴로지를 모두 완성합니다.
+- **P2P 메쉬 (개인 ↔ 개인)**: 일정 조율, 프라이버시 보존 만남 세션, 토픽 룸
+- **B2C 메쉬 (개인 ↔ 회사 서비스 · 담당자 · AI 인턴)**: 고객 개인 비서와 기업 서비스/인턴 비서 간 동의 기반 예약·상담·A/S 조율
+- **B2B 메쉬 (기업 A ↔ 기업 B)**: 양측 조직 상한 교집합(`OrgA ∩ OrgB`)과 이중 승인 게이트웨이(`B2BFederationPair`) 아래 기업간 업무·물류·조달 협업
+
+### 핵심 설계 원칙
+- **지배 전제 `P-17` (무단 공유 금지)**: 주인(또는 조직/감독자)의 명시적 동의와 정책 허용 범위 밖의 정보는 LLM이 임의로 외부에 발송할 수 없습니다.
+- **지배 전제 `P-18` (주인 지시 최우선)**: 폴링 주기·스레드 중단·핸드오프·수신 모드 등 운용 방식은 주인 명령이 최우선으로 관철됩니다.
+- **개별 개성(`AssistantPersonality`) & 감독 경계**: 개인·회사 서비스·AI 인턴 모든 인스턴스는 고유 키쌍과 개별 개성 프로파일(페르소나명, 역할, 응대 스타일, 특성, 서비스 범위, AI/대행 고지)을 가지며, 회사 서비스·AI 인턴은 반드시 비개인 조직 도메인(`organization_id`)과 책임 감독자(`supervisor_assistant_id`)를 바인딩해야 조인할 수 있습니다.
+- **무평문 중립 릴레이 (Zero-Plaintext Neutral Relay)**: 릴레이는 Ed25519 서명·정책 메타데이터·속도제한만 검증하며, `L2+` X25519 종단간 암호화(E2E) 본문과 개인키에는 접근하지 못합니다.
+- **제어 플레인 / LLM 도구 분리**: 키 등록·페어링·정책 확대·OOB 승인은 `OwnerControlPlane`(앱/UI 백엔드 전용)에서만 실행하며, LLM 런타임에는 샌드박스 `AgentMeshToolkit`만 노출합니다.
+
+---
+
+## 2. 전체 시스템 아키텍처
+
+```text
+┌─────────────────────────────────────────────┐         ┌──────────────────────────────────────────────┐
+│     개인 비서 앱 / 사내 업무종사자 비서        │         │  회사 서비스 비서 · 개별 AI 인턴 (인턴 1, 2…)  │
+│  [personal / employee]                      │         │  [company_service / ai_agent_intern]         │
+│  • OwnerControlPlane + KeyVault             │         │  • 비개인 org_id + supervisor_id 바인딩       │
+│  • Stage-1 PolicyEngine + OOB Approval      │         │  • 개별 AssistantPersonality 프로파일         │
+│  • QuarantineInboxStore (프롬프트 주입 격리)  │         │  • 감독자 퇴사 시 후임 승계 또는 자동 정지      │
+└──────────────────────┬──────────────────────┘         └──────────────────────┬───────────────────────┘
+                       │  HTTPS REST (/v1/*, /v1/directory/{{domain}})         │
+                       │  RFC 8785 정규 JSON + Ed25519 서명 + X25519 E2E        │
+                       ▼                                                       ▼
+┌─────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│                             중립 릴레이 서버 (tol_relay / League Open API)                             │
+│  • 3단계 SAS 페어링 (10분 1회용 초대, 6자리 확인 코드)   • B2C/B2B 조직 상한 교집합 (OrgA ∩ OrgB)      │
+│  • Pull-after-Push 무본문 WakeupSignalBroker & 커서 인박스 • SQLite 영속화 (TOL_RELAY_DB_PATH)        │
+│  • 확장: HybridBridge & B2BFederation · Persona(Salted Merkle) · EventTwin(CAS) · TopicRoom(에폭키) │
+└─────────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 주요 프로토콜 및 보안 메커니즘
+
+| 계층 / 영역 | 핵심 구성 및 동작 방식 |
+| :--- | :--- |
+| **다중 주체 · 개별 개성 (`§12.8`)** | `AssistantActorType`(`personal`, `employee`, `company_service`, `ai_agent_intern`) 및 `AssistantPersonality` 지원, `GET /v1/directory/{{domain_id}}` 도메인 탐색, 감독자 퇴사 시 피감독 서비스·인턴 자동 후임 승계 또는 미지정 시 정지 |
+| **신원 · 3단계 온보딩** | 단말 `KeyVault` Ed25519/X25519 로컬 생성 → 릴레이 챌린지 서명 등록 → 10분 1회용 초대·QR(재발급 상한 3회) → 양측 6자리 SAS 대조 및 초기 정책 잠금(`paired`) |
+| **다축 등급(`L0~L3`) & OOB 승인** | 필드별 `L0~L3` 코드 판정, **`L3` 자동 발송 구조적 금지**, `oob_ui_card` 전용 UI에서 `approval_subject_hash` 바인딩 서명 확정(`L3` 정책 승격 금지, 24h 만료) |
+| **비대칭 정책 & 6회 왕복 상한** | 정책 축소 즉시 적용 / 확대 쌍방 동의 필수, B2C·B2B 교차 시 조직 상한 교집합 강제, 자동 왕복 6회 도달 시 `handed_off` 강제 전환 |
+| **3계층 수신 · 주입 격리** | `WS /v1/stream` → 무본문 `Pull-after-Push`(`L3` 푸시 금지) → 커서 폴링. 수신 `note` 프롬프트 주입 탐지 시 실행 격리 및 주인 보고 |
+| **사내망 · B2B · 페르소나 · 룸** | SCIM 퇴사 5분 내 회수, `HybridBridgeGateway` & `B2BFederationPair`(기밀/`L3`·내부원가 필드 차단), Salted Merkle 선택 공개, 7상태 이벤트 트윈(CAS `event_chain`), 토픽 룸(에폭 X25519, `min(6×N, 30)` 자동발신 상한, 2-of-2 귓속말) |
+| **검증 현황 (`AT-01`~`AT-24`)** | `pytest` 전체 **35/35 PASS** (다중 주체 P2P/B2C/B2B 테스트 포함) + `yesMeLord` 멀티앱 시뮬레이션 **8/8 PASS** |
+
+---
+
+## 3. 패키지 디렉터리 구성
 
 ```text
 their-own-league_final/
@@ -147,26 +211,25 @@ their-own-league_final/
 │   ├── testbed/
 │   ├── tests/
 │   └── scripts/
+├── README.md
 ├── README_FINAL.md
 └── SHA256SUMS.txt
 ```
 
-## 2. v1.0 최종 보완 내역 (설계 ↔ 구현 일치)
+## 4. v1.0 최종 보완 내역 (설계 ↔ 구현 일치)
 
-1. **암호·프라이버시 프리미티브 (`tol_core/crypto.py`, `tol_relay/persona_reality.py`)**
-   - `device_salt` 기반 **Salted Merkle Tree** (`build_salted_merkle_tree`, `merkle_leaf_hash`, `verify_merkle_proof`) 및 `PersonaEngine` 대행 메타데이터 `profile_merkle_root` 연동(`raw emotion` 원문 차단 유지).
-   - **2-of-2 이중봉인 귓속말 (`seal_dual_whisper_sender`, `open_dual_whisper_joint`)**: 소유자/방장 및 릴레이 공동 승인·복호 시에만 발신자 식별자 복원.
-   - `key_rotation_signing_bytes`: 구키+신키 이중 서명 24시간 중첩 회전 검증 페이로드.
-2. **7상태 이벤트 트윈 및 토픽 룸 무결성 (`tol_relay/persona_reality.py`, `tol_relay/topic_room.py`)**
-   - `EventTwinEngine` · `TopicRoomManager` 공용 암호화 해시체인 `event_chain` 및 `CAS(expected_prev_head)` 충돌 방지(`409`).
-   - 이벤트 트윈 현장 체크인 2단계(`onsite_pending -> onsite`) 및 플로어 중계(승인 필수, `L3` 차단).
-   - 토픽 룸 연속 무승인 자동발신 상한 `min(6×N, 30)`(주인 발신 시 초기화), 멤버별 동적 예산 `max(20, ceil(100/N))`, 사회자 지명·24h 수락, 고정 메시지 최대 3건, 발언 순서 관리.
-3. **릴레이 영속화 · Open API 확장 · SDK 바인딩 (`tol_relay/persistence.py`, `service.py`, `app.py`, `tol_core/`)**
-   - `SQLiteRelayStore` (`TOL_RELAY_DB_PATH`) 내장 및 재기동 상태 복원(암호문·블라인딩 메타데이터 전용).
-   - `/healthz`, `/v1/assistants/rotate`, `/v1/rooms/*`, `/v1/twins/*` REST 엔드포인트 완비.
-   - `HttpRelayTransport` · `InProcessRelayTransport` · `TolAdapterClient.mesh_rotate_keys` · `AgentMeshToolkit` (`mesh_room_post` 포함) 연동.
+1. **다중 주체 · 개별 개성 P2P · B2C · B2B 메쉬 (`tol_core/models.py`, `tol_relay/service.py`, `hybrid_gateway.py`, `app.py`)**
+   - `AssistantActorType` (`personal`, `employee`, `company_service`, `ai_agent_intern`) 및 `AssistantPersonality` 모델·등록·피어뷰·도메인 디렉터리(`/v1/directory/{{domain_id}}`) 구현.
+   - B2C/B2B 양측 조직 상한 교집합(`OrgA ∩ OrgB`), `B2BFederationPair` + `forward_b2b_envelope()`, 감독자 퇴사 시 피감독 서비스/AI 인턴 자동 승계 또는 정지.
+2. **암호·프라이버시 프리미티브 (`tol_core/crypto.py`, `tol_relay/persona_reality.py`)**
+   - `device_salt` 기반 **Salted Merkle Tree** 및 `profile_merkle_root` 연동(`raw emotion` 원문 차단 유지).
+   - **2-of-2 이중봉인 귓속말 (`seal_dual_whisper_sender`, `open_dual_whisper_joint`)** 및 `key_rotation_signing_bytes`.
+3. **7상태 이벤트 트윈 및 토픽 룸 무결성 (`tol_relay/persona_reality.py`, `tol_relay/topic_room.py`)**
+   - 공용 해시체인 `event_chain` + `CAS(expected_prev_head)` 충돌 방지(`409`), 현장 체크인(`onsite_pending -> onsite`), 플로어 중계, 연속 자동발신 상한 `min(6×N, 30)`, 동적 예산 `max(20, ceil(100/N))`, 사회자·고정(최대 3)·발언 순서 관리.
+4. **릴레이 영속화 · Open API · SDK 바인딩 (`tol_relay/persistence.py`, `service.py`, `app.py`, `tol_core/`)**
+   - `SQLiteRelayStore` (`TOL_RELAY_DB_PATH`), `/healthz`, `/v1/assistants/rotate`, `/v1/rooms/*`, `/v1/twins/*`, `/v1/directory/*`, `TolAdapterClient.mesh_rotate_keys`, `mesh_room_post`.
 
-## 3. 빠른 실행 및 무결성 검증
+## 5. 빠른 실행 및 무결성 검증
 
 ```powershell
 # 05_참조구현_소스 디렉터리에서
@@ -179,11 +242,16 @@ $env:TOL_RELAY_DB_PATH="./data/tol_relay.sqlite"
 .\\.venv\\Scripts\\python.exe -m uvicorn tol_relay.app:create_app --factory --host 0.0.0.0 --port 8443
 ```
 """
+    (TARGET / "README.md").write_text(readme_text, encoding="utf-8")
     (TARGET / "README_FINAL.md").write_text(readme_text, encoding="utf-8")
 
-    # 7. SHA-256 manifest of all exported files
+    # 7. SHA-256 manifest of all exported files (excluding .git, Office ~$ locks, and SHA256SUMS.txt)
     all_files = sorted(
-        (p for p in TARGET.rglob("*") if p.is_file() and p.name != "SHA256SUMS.txt"),
+        (
+            p
+            for p in TARGET.rglob("*")
+            if p.is_file() and p.name != "SHA256SUMS.txt" and not p.name.startswith("~$") and ".git" not in p.parts
+        ),
         key=lambda p: p.relative_to(TARGET).as_posix(),
     )
     lines = [f"{_sha256_file(p)}  {p.relative_to(TARGET).as_posix()}" for p in all_files]

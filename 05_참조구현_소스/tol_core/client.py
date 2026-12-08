@@ -36,6 +36,8 @@ from tol_core.crypto import (
 )
 from tol_core.models import (
     ApprovalRecord,
+    AssistantActorType,
+    AssistantPersonality,
     CapabilityDeclaration,
     CoordinationMode,
     DisclosureLevel,
@@ -239,13 +241,24 @@ class TolAdapterClient:
         domain_id: str = "personal",
         supported_types: list[str] | None = None,
         supports_e2e: bool = True,
+        actor_type: AssistantActorType | str = AssistantActorType.PERSONAL,
+        organization_id: str | None = None,
+        service_id: str | None = None,
+        supervisor_assistant_id: str | None = None,
+        personality: AssistantPersonality | dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """§3.2 + §5.2: Generate local Ed25519 + X25519 keys, register & solve challenge nonce."""
+        """§3.2 + §5.2 + §12.8: Generate local Ed25519 + X25519 keys, register multi-actor identity & solve challenge."""
         ed_pub, ed_priv = generate_ed25519_keypair()
         x_pub, x_priv = generate_x25519_keypair()
         derived_id = assistant_id_from_public_key(ed_pub)
         self.vault.store_identity(derived_id, ed_pub, ed_priv, x_pub, x_priv)
 
+        resolved_actor = AssistantActorType(actor_type)
+        resolved_pers = (
+            personality
+            if isinstance(personality, AssistantPersonality)
+            else (AssistantPersonality(**personality) if isinstance(personality, dict) else None)
+        )
         ch = self.transport.post_register(
             {
                 "public_key": ed_pub,
@@ -254,6 +267,11 @@ class TolAdapterClient:
                 "platform_id": self.platform_id,
                 "adapter_version": self.adapter_version,
                 "domain_id": domain_id,
+                "actor_type": resolved_actor.value,
+                "organization_id": organization_id,
+                "service_id": service_id,
+                "supervisor_assistant_id": supervisor_assistant_id,
+                "personality": resolved_pers.model_dump() if resolved_pers else None,
                 "capability": CapabilityDeclaration(
                     platform_id=self.platform_id,
                     supported_types=supported_types
@@ -261,6 +279,11 @@ class TolAdapterClient:
                     receive_mode=self.receive_mode,
                     poll_interval_seconds=self.poll_interval_seconds,
                     supports_e2e=supports_e2e,
+                    actor_type=resolved_actor,
+                    organization_id=organization_id,
+                    service_id=service_id,
+                    supervisor_assistant_id=supervisor_assistant_id,
+                    personality=resolved_pers,
                     expires_at=iso_utc(datetime.now(timezone.utc) + timedelta(days=90)),
                 ).model_dump(),
             }

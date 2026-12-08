@@ -85,12 +85,22 @@ class OwnerControlPlane:
         domain_id: str = "personal",
         supported_types: list[str] | None = None,
         supports_e2e: bool = True,
+        actor_type: str = "personal",
+        organization_id: str | None = None,
+        service_id: str | None = None,
+        supervisor_assistant_id: str | None = None,
+        personality: dict[str, Any] | Any = None,
     ) -> dict[str, Any]:
         res = self.client.mesh_register(
             display_name,
             domain_id=domain_id,
             supported_types=supported_types,
             supports_e2e=supports_e2e,
+            actor_type=actor_type,
+            organization_id=organization_id,
+            service_id=service_id,
+            supervisor_assistant_id=supervisor_assistant_id,
+            personality=personality,
         )
         if self.delivery is not None:
             self.delivery.activate_default_schedule()

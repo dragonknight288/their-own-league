@@ -76,6 +76,27 @@ class PersonaMode(str, Enum):
     M4 = "M4"  # Machine-verifiable bounded negotiation (no money/legal finalization)
 
 
+class AssistantActorType(str, Enum):
+    """Participant assistant actor classification enabling P2P, B2C, and B2B mesh (§12.8)."""
+
+    PERSONAL = "personal"  # Personal owner assistant
+    EMPLOYEE = "employee"  # Company employee assistant bound to an org member
+    COMPANY_SERVICE = "company_service"  # Company service assistant (e.g., CS, Booking, Support)
+    AI_AGENT_INTERN = "ai_agent_intern"  # Individualized AI agent intern instance (e.g., Intern 1, Intern 2)
+
+
+class AssistantPersonality(BaseModel):
+    """Per-assistant individualized personality & role descriptor (privacy-preserving public metadata)."""
+
+    persona_name: str
+    role_title: str = ""
+    communication_style: str = "balanced"  # concise | warm | formal | balanced
+    traits: list[str] = Field(default_factory=list)
+    service_scope: list[str] = Field(default_factory=list)
+    ai_disclosure: bool = True  # Transparent AI / delegated persona disclosure
+    profile_merkle_root: str | None = None
+
+
 class InfoClassification(IntEnum):
     """Enterprise information classification tags (§12.2, Patent §10.2)."""
 
@@ -214,6 +235,11 @@ class CapabilityDeclaration(BaseModel):
     supports_wakeup_push: bool = False
     supports_stream: bool = False
     supports_topic_room: bool = False
+    actor_type: AssistantActorType = AssistantActorType.PERSONAL
+    organization_id: str | None = None
+    service_id: str | None = None
+    supervisor_assistant_id: str | None = None
+    personality: AssistantPersonality | None = None
     expires_at: str
     uses_console_functions: bool = False  # §13.7.1 / §18.1: forbidden in declared capabilities
 

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from tol_core.crypto import b64d, b64e
-from tol_core.models import CapabilityDeclaration, DisclosureLevel, PairingState, PolicyObject, ThreadState, TopicRoomState, TwinState, iso_utc
+from tol_core.models import AssistantActorType, AssistantPersonality, CapabilityDeclaration, DisclosureLevel, PairingState, PolicyObject, ThreadState, TopicRoomState, TwinState, iso_utc
 
 if TYPE_CHECKING:
     from tol_relay.service import AssistantRecord, InviteRecord, PairingRecord, RelayService, ThreadRecord
@@ -110,6 +110,11 @@ class SQLiteRelayStore:
             "capability": rec.capability.model_dump() if rec.capability else None,
             "previous_public_key": rec.previous_public_key,
             "previous_key_valid_until": iso_utc(rec.previous_key_valid_until) if rec.previous_key_valid_until else None,
+            "actor_type": rec.actor_type.value,
+            "organization_id": rec.organization_id,
+            "service_id": rec.service_id,
+            "supervisor_assistant_id": rec.supervisor_assistant_id,
+            "personality": rec.personality.model_dump() if rec.personality else None,
         }
         with self._conn:
             self._conn.execute(
@@ -307,6 +312,11 @@ class SQLiteRelayStore:
                 capability=cap,
                 previous_public_key=doc.get("previous_public_key"),
                 previous_key_valid_until=_parse_dt(doc.get("previous_key_valid_until")),
+                actor_type=AssistantActorType(doc.get("actor_type", "personal")),
+                organization_id=doc.get("organization_id"),
+                service_id=doc.get("service_id"),
+                supervisor_assistant_id=doc.get("supervisor_assistant_id"),
+                personality=AssistantPersonality(**doc["personality"]) if doc.get("personality") else None,
             )
 
         for r in self._conn.execute("SELECT token, assistant_id, expires_at FROM tokens").fetchall():

@@ -25,6 +25,11 @@ class RegisterReq(BaseModel):
     domain_id: str = "personal"
     x25519_public_key: str = ""
     capability: dict[str, Any] | None = None
+    actor_type: str | None = None
+    organization_id: str | None = None
+    service_id: str | None = None
+    supervisor_assistant_id: str | None = None
+    personality: dict[str, Any] | None = None
 
 
 class VerifyReq(BaseModel):
@@ -272,6 +277,10 @@ def create_app(relay: RelayService | None = None) -> FastAPI:
     @app.get("/v1/capabilities/{assistant_id}")
     def get_capabilities(assistant_id: str):
         return _call(srv.get_capabilities, assistant_id)
+
+    @app.get("/v1/directory/{domain_id}")
+    def get_domain_directory(domain_id: str, actor_type: str | None = Query(default=None)):
+        return srv.list_domain_directory(domain_id, actor_type=actor_type)
 
     @app.post("/v1/rooms")
     def post_rooms(req: RoomCreateReq, authorization: str | None = Header(default=None)):

@@ -8,6 +8,8 @@ from typing import Any
 
 from tol_core.crypto import approval_subject_hash, canonical_json, sha256_hex, uuid7
 from tol_core.models import (
+    AssistantActorType,
+    AssistantPersonality,
     DisclosureLevel,
     InfoClassification,
     PolicyObject,
@@ -24,6 +26,11 @@ class OrgMember:
     department_code: str
     status: str = "active"  # active | suspended | ended
     successor_assistant_id: str | None = None
+    actor_type: AssistantActorType = AssistantActorType.EMPLOYEE
+    service_id: str | None = None
+    supervisor_assistant_id: str | None = None
+    instance_label: str = ""
+    personality: AssistantPersonality | None = None
 
 
 @dataclass
@@ -39,6 +46,33 @@ class BridgePair:
     allowed_types: set[str] = field(default_factory=lambda: {"schedule.negotiate", "schedule.availability"})
     max_level_work_to_personal: DisclosureLevel = DisclosureLevel.L1
     max_level_personal_to_work: DisclosureLevel = DisclosureLevel.L1
+    active: bool = False
+
+
+@dataclass
+class B2BFederationPair:
+    """Authorized B2B cross-organization federation channel (§12.8)."""
+
+    federation_id: str
+    org_a_domain: str
+    org_b_domain: str
+    org_a_assistant_id: str
+    org_b_assistant_id: str
+    org_a_approved: bool = False
+    org_b_approved: bool = False
+    allowed_types: set[str] = field(
+        default_factory=lambda: {
+            "propose",
+            "counter",
+            "accept",
+            "decline",
+            "query",
+            "share",
+            "schedule.negotiate",
+            "schedule.availability",
+        }
+    )
+    max_level: DisclosureLevel = DisclosureLevel.L2
     active: bool = False
 
 
@@ -98,6 +132,21 @@ class EnterpriseDomainManager:
         if gateway is not None:
             removed_bridges = gateway.remove_work_identity(assistant_id)
 
+        reassigned_agents: list[str] = []
+        suspended_agents: list[str] = []
+        for ag_id, ag in self.members.items():
+            if ag_id == assistant_id or ag.status != "active":
+                continue
+            if ag.actor_type in (AssistantActorType.COMPANY_SERVICE, AssistantActorType.AI_AGENT_INTERN) and ag.supervisor_assistant_id == assistant_id:
+                if m.successor_assistant_id:
+                    ag.supervisor_assistant_id = m.successor_assistant_id
+                    reassigned_agents.append(ag_id)
+                else:
+                    ag.status = "suspended"
+                    suspended_agents.append(ag_id)
+                    if relay_service is not None:
+                        relay_service.revoke_assistant_by_admin(ag_id, reason="supervisor_leaver_no_successor")
+
         self.audit.append(
             actor_id="idp_scim",
             action="org.member_leaver_revoked",
@@ -107,6 +156,8 @@ class EnterpriseDomainManager:
                 "handed_over_threads": handover_threads or [],
                 "successor_assistant_id": handed_to,
                 "removed_bridges": removed_bridges,
+                "reassigned_agents": reassigned_agents,
+                "suspended_agents": suspended_agents,
             },
         )
         return {
@@ -115,7 +166,101 @@ class EnterpriseDomainManager:
             "revoked_pairings": revoked_pairings,
             "handed_over_to": handed_to,
             "removed_bridges": removed_bridges,
+            "reassigned_agents": reassigned_agents,
+            "suspended_agents": suspended_agents,
         }
+
+    def register_service_assistant(
+        self,
+        *,
+        service_id: str,
+        assistant_id: str,
+        department_code: str,
+        supervisor_assistant_id: str,
+        personality: AssistantPersonality | None = None,
+    ) -> OrgMember:
+        """Register an enterprise service assistant instance (e.g., Customer Support, Booking)."""
+        m = OrgMember(
+            idp_subject=f"svc:{self.domain_id}:{service_id}",
+            assistant_id=assistant_id,
+            department_code=department_code,
+            status="active",
+            actor_type=AssistantActorType.COMPANY_SERVICE,
+            service_id=service_id,
+            supervisor_assistant_id=supervisor_assistant_id,
+            instance_label=service_id,
+            personality=personality,
+        )
+        self.members[assistant_id] = m
+        self.audit.append(
+            actor_id="org_admin",
+            action="org.service_assistant_registered",
+            target=assistant_id,
+            detail={"service_id": service_id, "supervisor": supervisor_assistant_id, "persona": personality.persona_name if personality else None},
+        )
+        return m
+
+    def register_agent_instance(
+        self,
+        *,
+        instance_label: str,
+        assistant_id: str,
+        department_code: str,
+        supervisor_assistant_id: str,
+        service_id: str | None = None,
+        personality: AssistantPersonality | None = None,
+    ) -> OrgMember:
+        """Register an individualized AI agent intern instance (e.g., Intern 1, Intern 2) under a human supervisor."""
+        m = OrgMember(
+            idp_subject=f"agent:{self.domain_id}:{instance_label}",
+            assistant_id=assistant_id,
+            department_code=department_code,
+            status="active",
+            actor_type=AssistantActorType.AI_AGENT_INTERN,
+            service_id=service_id,
+            supervisor_assistant_id=supervisor_assistant_id,
+            instance_label=instance_label,
+            personality=personality,
+        )
+        self.members[assistant_id] = m
+        self.audit.append(
+            actor_id="org_admin",
+            action="org.agent_intern_registered",
+            target=assistant_id,
+            detail={"instance_label": instance_label, "supervisor": supervisor_assistant_id, "persona": personality.persona_name if personality else None},
+        )
+        return m
+
+    def revoke_agent_instance(self, assistant_id: str, *, relay_service: Any = None, reason: str = "supervisor_revoked") -> dict[str, Any]:
+        """Suspend an AI agent intern or service assistant and revoke its pairings on the relay."""
+        m = self.members[assistant_id]
+        m.status = "suspended"
+        revoked_pairings = 0
+        if relay_service is not None:
+            revoked_pairings = relay_service.revoke_assistant_by_admin(assistant_id, reason=reason)
+        self.audit.append(actor_id="org_admin", action="org.agent_instance_revoked", target=assistant_id, detail={"reason": reason, "revoked_pairings": revoked_pairings})
+        return {"assistant_id": assistant_id, "status": "suspended", "revoked_pairings": revoked_pairings}
+
+    def list_org_assistants(self, actor_type: AssistantActorType | None = None) -> list[dict[str, Any]]:
+        """List active organization assistant instances, optionally filtered by AssistantActorType."""
+        out: list[dict[str, Any]] = []
+        for m in self.members.values():
+            if m.status != "active":
+                continue
+            if actor_type is not None and m.actor_type != actor_type:
+                continue
+            out.append(
+                {
+                    "assistant_id": m.assistant_id,
+                    "actor_type": m.actor_type.value,
+                    "department_code": m.department_code,
+                    "service_id": m.service_id,
+                    "supervisor_assistant_id": m.supervisor_assistant_id,
+                    "instance_label": m.instance_label,
+                    "personality": m.personality.model_dump() if m.personality else None,
+                }
+            )
+        return out
 
     def admin_read_body_attempt(self, admin_id: str, envelope_id: str) -> dict[str, Any]:
         """AT-19 / §12.4: Structurally forbid org admins from reading envelope bodies, and audit the attempt."""
@@ -133,9 +278,106 @@ class HybridBridgeGateway:
 
     def __init__(self, personal_audit: HashChainedAuditLedger | None = None, work_audit: HashChainedAuditLedger | None = None) -> None:
         self.bridges: dict[str, BridgePair] = {}
+        self.b2b_federations: dict[str, B2BFederationPair] = {}
         self.allowlist_by_pair: dict[tuple[str, str], str] = {}
         self.personal_audit = personal_audit or HashChainedAuditLedger("personal")
         self.work_audit = work_audit or HashChainedAuditLedger("enterprise")
+
+    def register_b2b_federation(
+        self,
+        *,
+        org_a_domain: str,
+        org_b_domain: str,
+        org_a_assistant_id: str,
+        org_b_assistant_id: str,
+        org_a_approved: bool = True,
+        org_b_approved: bool = True,
+        allowed_types: set[str] | None = None,
+        max_level: DisclosureLevel = DisclosureLevel.L2,
+    ) -> B2BFederationPair:
+        """Register an authorized B2B cross-organization federation pair between service/employee/intern assistants."""
+        fid = f"b2b_{uuid7()}"
+        fed = B2BFederationPair(
+            federation_id=fid,
+            org_a_domain=org_a_domain,
+            org_b_domain=org_b_domain,
+            org_a_assistant_id=org_a_assistant_id,
+            org_b_assistant_id=org_b_assistant_id,
+            org_a_approved=org_a_approved,
+            org_b_approved=org_b_approved,
+            allowed_types=allowed_types
+            or {"propose", "counter", "accept", "decline", "query", "share", "schedule.negotiate", "schedule.availability"},
+            max_level=DisclosureLevel(min(int(max_level), int(DisclosureLevel.L2))),
+            active=bool(org_a_approved and org_b_approved),
+        )
+        self.b2b_federations[fid] = fed
+        return fed
+
+    def forward_b2b_envelope(
+        self,
+        envelope: dict[str, Any],
+        *,
+        federation_id: str,
+        sender_approved: bool = False,
+        org_a_approved: bool = True,
+        org_b_approved: bool = True,
+    ) -> dict[str, Any]:
+        """Forward an inter-company B2B envelope enforcing dual-org approval, classification/L3 block & field stripping."""
+        fed = self.b2b_federations.get(federation_id)
+        if fed is None or not fed.active or not (org_a_approved and org_b_approved):
+            self._audit_deny(envelope, "b2b_federation", "b2b_federation_not_authorized")
+            return {"delivered": False, "reason": "b2b_federation_not_authorized"}
+
+        src = str(envelope["from"])
+        dst = str(envelope["to"])
+        if {src, dst} != {fed.org_a_assistant_id, fed.org_b_assistant_id}:
+            self._audit_deny(envelope, "b2b_federation", "b2b_endpoint_mismatch")
+            return {"delivered": False, "reason": "b2b_endpoint_mismatch"}
+
+        cls_raw = str(envelope.get("classification", "PUBLIC")).upper()
+        cls_val = InfoClassification[cls_raw] if cls_raw in InfoClassification.__members__ else InfoClassification.INTERNAL
+        decl_level = DisclosureLevel(int(str(envelope.get("disclosure_level", "L1")).lstrip("L")))
+        msg_type = str(envelope["type"])
+
+        if int(cls_val) >= int(InfoClassification.CONFIDENTIAL):
+            self._audit_deny(envelope, "b2b_federation", "classification_confidential_blocked")
+            return {"delivered": False, "reason": "classification_confidential_blocked"}
+        if int(decl_level) >= int(DisclosureLevel.L3):
+            self._audit_deny(envelope, "b2b_federation", "l3_b2b_blocked_even_if_approved")
+            return {"delivered": False, "reason": "l3_b2b_blocked_even_if_approved"}
+        if msg_type not in fed.allowed_types:
+            self._audit_deny(envelope, "b2b_federation", "type_not_in_b2b_allowlist")
+            return {"delivered": False, "reason": "type_not_in_b2b_allowlist"}
+        if int(decl_level) > int(fed.max_level) or (int(decl_level) == int(DisclosureLevel.L2) and not sender_approved):
+            self._audit_deny(envelope, "b2b_federation", "b2b_level_or_sender_approval_required")
+            return {"delivered": False, "reason": "b2b_level_or_sender_approval_required"}
+
+        orig_payload = dict(envelope.get("payload", {}))
+        stripped_keys = {"internal_cost", "margin", "employee_ssn", "salary", "internal_notes"}
+        sanitized_payload = {k: v for k, v in orig_payload.items() if k not in stripped_keys}
+        removed_fields = sorted(k for k in orig_payload if k in stripped_keys)
+
+        origin_hash = approval_subject_hash(envelope)
+        cross_id = f"b2bx_{uuid7()}"
+        sanitized_env = {**envelope, "payload": sanitized_payload, "bridge_id": federation_id}
+        sanitized_hash = approval_subject_hash(sanitized_env)
+        audit_meta = {
+            "cross_domain_id": cross_id,
+            "federation_id": federation_id,
+            "origin_hash": origin_hash,
+            "sanitized_hash": sanitized_hash,
+            "removed_fields": removed_fields,
+        }
+        self.work_audit.append(actor_id="b2b_gateway", action="b2b.forwarded", target=cross_id, detail=audit_meta)
+        self.personal_audit.append(actor_id="b2b_gateway", action="b2b.forwarded", target=cross_id, detail=audit_meta)
+        return {
+            "delivered": True,
+            "cross_domain_id": cross_id,
+            "sanitized_envelope": sanitized_env,
+            "origin_hash": origin_hash,
+            "sanitized_hash": sanitized_hash,
+            "removed_fields": removed_fields,
+        }
 
     def register_self_bridge(
         self,

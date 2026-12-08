@@ -194,6 +194,14 @@ def upgrade_core_spec() -> dict[str, int]:
                 "사건 사슬 (event chain)",
                 "토픽 룸의 제어 사건(생성·초대·참가·키 교체·탈퇴·승계 등)을 직전 사건 해시와 정규 직렬화하여 해시로 연결한 변조 검증 가능 사슬.",
             ),
+            (
+                "다중 주체 비서 인스턴스 (multi-actor assistant instance)",
+                "개인 단말의 개인 주체뿐 아니라 기업의 업무종사자 주체, 기업의 대외 서비스 담당 비서 주체 및 감독자 하에 직무·성향별로 복수 생성되는 인공지능 인턴 에이전트 인스턴스(예: 인턴 1, 인턴 2)를 포괄하는 메쉬 참가 주체 구분.",
+            ),
+            (
+                "개별 개성 프로파일 (individualized personality profile)",
+                "각 비서 에이전트 인스턴스가 보유하는 페르소나 명칭, 직무 역할, 응대 스타일·특성, 서비스 범위, 대행 고지 표시 및 단말 머클 루트 해시를 포함하는 개별화 메타데이터.",
+            ),
         ],
     )
     _append_table_rows_if_missing(
@@ -245,6 +253,21 @@ def upgrade_core_spec() -> dict[str, int]:
         )
         _set_run_style(r, bold=False, size_pt=10.5)
 
+    if "실시예 15 — 다중 주체" not in full_text:
+        anchor_18 = next(p for p in doc.paragraphs if "18. 변형예" in p.text)
+        ex15_h = anchor_18.insert_paragraph_before("")
+        r = ex15_h.add_run("【0246】 실시예 15 — 다중 주체(기업 서비스 · 업무종사자 · 개별 AI 인턴) 개성 조인 및 개인-기업 · 기업-기업 메쉬")
+        _set_run_style(r, bold=True, size_pt=11)
+
+        ex15_b = anchor_18.insert_paragraph_before("")
+        r = ex15_b.add_run(
+            "【0247】 릴레이 서버는 개인 주체 에이전트 외에도 기업의 업무종사자 에이전트, 기업 서비스 담당 비서 에이전트 및 동일 조직 내 직무·성향별로 복수 생성된 제1·제2 인공지능 인턴 에이전트 인스턴스(예: 영업 응대 인턴 1, 구매 지원 인턴 2)를 수용한다. "
+            "각 비서 에이전트 인스턴스는 고유 키쌍 및 개별 개성 프로파일(페르소나 명칭, 역할, 응대 스타일·특성, 서비스 범위 및 대행 고지)을 구비하며, 기업 서비스 주체 및 인공지능 인턴 에이전트는 비개인 조직 도메인 및 책임 감독자 에이전트의 바인딩이 검증될 때만 등록된다. "
+            "감독자 에이전트의 퇴사 또는 자격 상실 시 사전 지정된 후임 감독자에게 피감독 서비스·인턴의 감독권이 자동 승계되거나 후임 미지정 시 피감독 인스턴스도 연동 정지된다. "
+            "개인-기업(B2C) 또는 기업-기업(B2B) 교차 도메인 조율 시 릴레이 서버는 양측 조직 상한 정책의 교집합을 2차 판정에 강제하며, 기업 간 연방 게이트웨이는 양측 조직 승인 확인 후 내부 원가·사번 필드를 제거하고 양 도메인 감사 기록을 해시 연계한다."
+        )
+        _set_run_style(r, bold=False, size_pt=10.5)
+
     total_numbered = _renumber_core_paragraphs(doc)
 
     # 4. Append Core Claims 35..37 idempotently right before the Summary page break
@@ -287,6 +310,28 @@ def upgrade_core_spec() -> dict[str, int]:
             bp = insert_target.insert_paragraph_before("")
             br = bp.add_run(c_body)
             _set_run_style(br, bold=False, size_pt=10.5)
+
+    if not any(p.text.strip() == "【청구항 38】" for p in doc.paragraphs):
+        paras = doc.paragraphs
+        idx_sum = next(i for i, p in enumerate(paras) if p.text.strip() == "【요약서】")
+        anchor_summary = paras[idx_sum]
+        break_p = paras[idx_sum - 1]
+        insert_target = break_p if (not break_p.text.strip() and "w:br" in break_p._p.xml) else anchor_summary
+
+        hp = insert_target.insert_paragraph_before("")
+        _set_run_style(hp.add_run("【청구항 38】"), bold=True, size_pt=11)
+        bp = insert_target.insert_paragraph_before("")
+        _set_run_style(
+            bp.add_run(
+                "제1항에 있어서, 상기 에이전트들은 개인 사용자 단말의 개인 주체, 기업의 업무종사자 주체, 기업의 대외 서비스를 대리하는 기업 서비스 주체 "
+                "및 동일 조직 내에서 직무·성향별로 복수 생성되어 개별 개성 프로파일을 구비하는 인공지능 인턴 주체를 포함하고; "
+                "상기 릴레이 서버는 기업 서비스 주체 또는 인공지능 인턴 주체의 등록 시 비개인 조직 도메인 식별자와 책임 감독자 에이전트 식별자의 바인딩을 검증하며, "
+                "개인 주체와 기업 주체 간 조율 또는 서로 다른 기업 도메인에 속한 기업 주체 간 조율 시 송신 측과 수신 측 조직 상한 정책의 교집합을 적용하여 "
+                "개인-개인, 개인-기업 및 기업-기업 메쉬 중계를 단일 프로토콜로 수행하는 것을 특징으로 하는 방법."
+            ),
+            bold=False,
+            size_pt=10.5,
+        )
 
     doc.save(str(CORE_DOCX))
     before_m, after_m = _prune_orphan_docx_media(CORE_DOCX)
@@ -345,30 +390,58 @@ def upgrade_divisional_docs() -> dict[str, tuple[int, int]]:
 
     # Clean subtitle draft tag phrasing cleanly in 분할1 & 분할2
     doc1 = docx.Document(str(DIV1_DOCX))
-    if "v1.1 보완본" in doc1.paragraphs[1].text:
-        doc1.paragraphs[1].text = ""
-        _set_run_style(
-            doc1.paragraphs[1].add_run(
-                "원출원(코어 본출원) 명세서의 발명의 설명·도면을 그대로 쓰고, 청구범위만 아래로 한다"
-                "(폐쇄 사내망 업무용 메쉬·SCIM 퇴사 회수·하이브리드 경계 게이트웨이 제1–8항). "
-                "분할출원의 가능 시기와 절차는 변리사와 확인한다. 이 문서는 법률 의견이 아니다."
-            ),
-            bold=False,
-        )
-        doc1.save(str(DIV1_DOCX))
+    doc1.paragraphs[1].text = ""
+    _set_run_style(
+        doc1.paragraphs[1].add_run(
+            "원출원(코어 본출원) 명세서의 발명의 설명·도면을 그대로 쓰고, 청구범위만 아래로 한다"
+            "(폐쇄 사내망 업무용 메쉬·SCIM 퇴사 회수·하이브리드 경계 게이트웨이·기업 서비스/AI 인턴 다중 주체 및 기업 간 메쉬 제1–10항). "
+            "분할출원의 가능 시기와 절차는 변리사와 확인한다. 이 문서는 법률 의견이 아니다."
+        ),
+        bold=False,
+    )
+    existing1 = {p.text.strip() for p in doc1.paragraphs}
+    for label, body in (
+        (
+            "【청구항 9】",
+            "제1항에 있어서, 상기 사내 릴레이는 기업의 대외 서비스를 담당하는 기업 서비스 주체 에이전트 및 직무·성향별로 복수 인스턴스화된 인공지능 인턴 에이전트에 대하여 "
+            "비개인 조직 도메인 식별자 및 인간 또는 정식 구성원인 감독자 에이전트 식별자와의 바인딩이 확인될 때만 등록을 허용하고, "
+            "상기 감독자 에이전트에 대하여 상기 퇴직 또는 자격 상실 사건이 수신된 경우 후임 감독자가 지정되어 있으면 피감독 서비스·인턴 에이전트의 감독권을 승계하며 "
+            "후임 감독자가 지정되어 있지 않으면 해당 피감독 서비스·인턴 에이전트의 서명 키 및 페어링을 연동하여 정지시키는 것을 특징으로 하는 방법.",
+        ),
+        (
+            "【청구항 10】",
+            "제1항 또는 제7항에 있어서, 제1 조직 도메인의 업무종사자·기업 서비스 또는 인공지능 인턴 에이전트와 제2 조직 도메인의 업무종사자·기업 서비스 또는 인공지능 인턴 에이전트 간의 기업 간(B2B) 조율 시, "
+            "상기 릴레이 및 기업 간 연방 게이트웨이는 양측 조직 상한 정책의 교집합으로부터 최소 허용 공개등급 및 최소 정보 분류등급 상한을 강제하고, "
+            "양측 조직 승인이 확인된 경우에 한하여 내부 원가 및 사번 필드를 제거한 정제 봉투를 전달하며 원본 해시와 정제 해시를 양측 감사 기록에 연계하는 것을 특징으로 하는 방법.",
+        ),
+    ):
+        if label not in existing1:
+            _set_run_style(doc1.add_paragraph().add_run(label), bold=True)
+            _set_run_style(doc1.add_paragraph().add_run(body), bold=False)
+    doc1.save(str(DIV1_DOCX))
 
     doc2 = docx.Document(str(DIV2_DOCX))
-    if "v1.1 보완본" in doc2.paragraphs[1].text:
-        doc2.paragraphs[1].text = ""
+    doc2.paragraphs[1].text = ""
+    _set_run_style(
+        doc2.paragraphs[1].add_run(
+            "원출원(코어 본출원) 명세서의 발명의 설명·도면을 그대로 쓰고, 청구범위만 아래로 한다"
+            "(단말 로컬 배타 보관·머클 포함 증명·신뢰도 게이트·위임 범위 행렬·개인/기업서비스/AI 인턴 개별 개성 프로파일 제1–10항). "
+            "분할출원의 가능 시기와 절차는 변리사와 확인한다. 이 문서는 법률 의견이 아니다."
+        ),
+        bold=False,
+    )
+    existing2 = {p.text.strip() for p in doc2.paragraphs}
+    if "【청구항 10】" not in existing2:
+        _set_run_style(doc2.add_paragraph().add_run("【청구항 10】"), bold=True)
         _set_run_style(
-            doc2.paragraphs[1].add_run(
-                "원출원(코어 본출원) 명세서의 발명의 설명·도면을 그대로 쓰고, 청구범위만 아래로 한다"
-                "(단말 로컬 배타 보관·머클 포함 증명·신뢰도 게이트·위임 범위 행렬 제1–9항). "
-                "분할출원의 가능 시기와 절차는 변리사와 확인한다. 이 문서는 법률 의견이 아니다."
+            doc2.add_paragraph().add_run(
+                "제1항에 있어서, 상기 대행 에이전트는 개인 비서 에이전트, 기업 서비스 담당 비서 에이전트 또는 감독자 하에 직무·성향별로 개별화된 인공지능 인턴 에이전트 인스턴스를 포함하며, "
+                "각 인스턴스는 페르소나 명칭, 역할, 응대 스타일·특성, 서비스 범위 및 대행·인공지능 고지 표시를 포함하는 개별 개성 프로파일과 단말 머클 루트 해시를 구비하여 "
+                "개인 간, 개인-기업 간 및 기업 간 메쉬 조율 시에도 원문 프로파일 업로드 없이 일관된 개성 표현과 선택적 속성 검증을 제공하는 것을 특징으로 하는 방법."
             ),
             bold=False,
         )
-        doc2.save(str(DIV2_DOCX))
+    doc2.save(str(DIV2_DOCX))
 
     # Materialize standalone 분할4_토픽룸·방규칙_청구범위.docx cleanly from Part 2 of 추가청구항
     topic_claims = _extract_claims_from_draft("제2부.", "제3부.")

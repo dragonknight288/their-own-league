@@ -369,3 +369,267 @@ def test_fastapi_app_routes_health_rotate_rooms_twins():
     sync_res = client.post(f"/v1/twins/{tid}/sync", headers=ah, json={"reported_real_state": "completed", "host_confirmed": True})
     assert sync_res.status_code == 200 and sync_res.json()["state"] == "frozen"
     assert client.get(f"/v1/twins/{tid}/replay", headers=bh).json()["allowed"] is True
+
+
+def test_multi_actor_b2c_and_b2b_service_and_intern_mesh(tmp_path: Path):
+    """Verify Multi-Actor (personal, employee, company_service, ai_agent_intern 1/2) P2P, B2C, and B2B Mesh."""
+    from tol_core.client import AdapterError
+    from tol_core.models import AssistantActorType, AssistantPersonality, InfoClassification, PolicyObject
+    from tol_relay.hybrid_gateway import EnterpriseDomainManager, HybridBridgeGateway
+
+    db_file = tmp_path / "multi_actor_relay.sqlite"
+    relay = RelayService(db_path=str(db_file))
+    tr = InProcessRelayTransport(relay)
+
+    # Org A ceiling: max auto L1, hard L2, INTERNAL
+    org_a_ceil = PolicyObject(
+        policy_id="org_a_ceil",
+        pairing_id="*",
+        owner_assistant_id="org_a_admin",
+        allowed_types=["propose", "counter", "accept", "decline", "query", "share", "schedule.negotiate"],
+        auto_max_level=DisclosureLevel.L1,
+        hard_max_level=DisclosureLevel.L2,
+        classification_ceiling=InfoClassification.INTERNAL,
+        expires_at=iso_utc(datetime.now(timezone.utc) + timedelta(days=365)),
+    )
+    # Org B ceiling: stricter hard_max_level = L1!
+    org_b_ceil = PolicyObject(
+        policy_id="org_b_ceil",
+        pairing_id="*",
+        owner_assistant_id="org_b_admin",
+        allowed_types=["propose", "counter", "accept", "decline", "query", "schedule.negotiate"],
+        auto_max_level=DisclosureLevel.L1,
+        hard_max_level=DisclosureLevel.L1,
+        classification_ceiling=InfoClassification.PUBLIC,
+        expires_at=iso_utc(datetime.now(timezone.utc) + timedelta(days=365)),
+    )
+    relay.org_ceilings_by_domain["company_a"] = org_a_ceil
+    relay.org_ceilings_by_domain["company_b"] = org_b_ceil
+
+    ent_a = EnterpriseDomainManager("company_a", org_a_ceil)
+    ent_b = EnterpriseDomainManager("company_b", org_b_ceil)
+    gw = HybridBridgeGateway(personal_audit=relay.audit, work_audit=ent_a.audit)
+
+    # Company service / AI intern WITHOUT org+supervisor MUST be rejected
+    bad_intern = TolAdapterClient(tr, platform_id="tol-core")
+    try:
+        bad_intern.mesh_register("Rogue Intern", domain_id="personal", actor_type=AssistantActorType.AI_AGENT_INTERN)
+        raise AssertionError("AI intern without org & supervisor must fail")
+    except RelayError as exc:
+        assert exc.code == "org_and_supervisor_required_for_service_or_intern"
+
+    # Register actors across personal, company_a (employee + service + intern 1 + intern 2), company_b (service)
+    user_lee = TolAdapterClient(tr, platform_id="yesmelord")
+    emp_kim = TolAdapterClient(tr, platform_id="tol-core")
+    emp_park = TolAdapterClient(tr, platform_id="tol-core")
+    svc_a = TolAdapterClient(tr, platform_id="tol-core")
+    intern_1 = TolAdapterClient(tr, platform_id="tol-core")
+    intern_2 = TolAdapterClient(tr, platform_id="muse")
+    svc_b = TolAdapterClient(tr, platform_id="tol-core")
+    emp_b = TolAdapterClient(tr, platform_id="tol-core")
+
+    user_lee.mesh_register(
+        "Lee Personal",
+        domain_id="personal",
+        actor_type=AssistantActorType.PERSONAL,
+        personality=AssistantPersonality(persona_name="Warm Concierge", communication_style="warm", traits=["punctual"], ai_disclosure=True),
+    )
+    emp_park.mesh_register("Park Lead", domain_id="company_a", actor_type=AssistantActorType.EMPLOYEE, organization_id="company_a")
+    emp_kim.mesh_register(
+        "Kim Staff",
+        domain_id="company_a",
+        actor_type=AssistantActorType.EMPLOYEE,
+        organization_id="company_a",
+        personality=AssistantPersonality(persona_name="Kim Work", role_title="Operations Lead", communication_style="concise"),
+    )
+    svc_a.mesh_register(
+        "AlphaDesk Support",
+        domain_id="company_a",
+        actor_type=AssistantActorType.COMPANY_SERVICE,
+        organization_id="company_a",
+        service_id="cs_desk",
+        supervisor_assistant_id=emp_kim.assistant_id,
+        personality=AssistantPersonality(persona_name="Alpha CS", role_title="Customer Service", communication_style="formal", service_scope=["booking", "warranty"]),
+    )
+    intern_1.mesh_register(
+        "Alpha Intern 1",
+        domain_id="company_a",
+        actor_type=AssistantActorType.AI_AGENT_INTERN,
+        organization_id="company_a",
+        service_id="sales_ops",
+        supervisor_assistant_id=emp_kim.assistant_id,
+        personality=AssistantPersonality(persona_name="Intern Hana", role_title="Scheduling Intern", communication_style="warm", traits=["detail_oriented"]),
+    )
+    intern_2.mesh_register(
+        "Alpha Intern 2",
+        domain_id="company_a",
+        actor_type=AssistantActorType.AI_AGENT_INTERN,
+        organization_id="company_a",
+        service_id="procurement",
+        supervisor_assistant_id=emp_park.assistant_id,
+        personality=AssistantPersonality(persona_name="Intern Juno", role_title="Vendor Intern", communication_style="analytical", traits=["cost_focused"]),
+    )
+    emp_b.mesh_register("Beta Manager", domain_id="company_b", actor_type=AssistantActorType.EMPLOYEE, organization_id="company_b")
+    svc_b.mesh_register(
+        "BetaPartner Logistics",
+        domain_id="company_b",
+        actor_type=AssistantActorType.COMPANY_SERVICE,
+        organization_id="company_b",
+        service_id="logistics_api",
+        supervisor_assistant_id=emp_b.assistant_id,
+        personality=AssistantPersonality(persona_name="Beta Logistics", role_title="B2B Fulfillment", communication_style="formal"),
+    )
+
+    # Register org memberships in EnterpriseDomainManager
+    ent_a.join_member(idp_subject="idp_park", assistant_id=emp_park.assistant_id or "", department_code="OPS")
+    ent_a.join_member(idp_subject="idp_kim", assistant_id=emp_kim.assistant_id or "", department_code="OPS", successor_id=emp_park.assistant_id)
+    ent_a.register_service_assistant(
+        service_id="cs_desk",
+        assistant_id=svc_a.assistant_id or "",
+        department_code="CS",
+        supervisor_assistant_id=emp_kim.assistant_id or "",
+        personality=AssistantPersonality(persona_name="Alpha CS", communication_style="formal"),
+    )
+    ent_a.register_agent_instance(
+        instance_label="인턴 1",
+        assistant_id=intern_1.assistant_id or "",
+        department_code="OPS",
+        supervisor_assistant_id=emp_kim.assistant_id or "",
+        service_id="sales_ops",
+        personality=AssistantPersonality(persona_name="Intern Hana", communication_style="warm"),
+    )
+    ent_a.register_agent_instance(
+        instance_label="인턴 2",
+        assistant_id=intern_2.assistant_id or "",
+        department_code="PROC",
+        supervisor_assistant_id=emp_park.assistant_id or "",
+        service_id="procurement",
+        personality=AssistantPersonality(persona_name="Intern Juno", communication_style="analytical"),
+    )
+    ent_b.join_member(idp_subject="idp_emp_b", assistant_id=emp_b.assistant_id or "", department_code="LOG")
+    ent_b.register_service_assistant(
+        service_id="logistics_api",
+        assistant_id=svc_b.assistant_id or "",
+        department_code="LOG",
+        supervisor_assistant_id=emp_b.assistant_id or "",
+    )
+
+    assert len(ent_a.list_org_assistants(AssistantActorType.AI_AGENT_INTERN)) == 2
+    assert len(relay.list_domain_directory("company_a", actor_type="ai_agent_intern")) == 2
+
+    # 1) B2C: Personal <-> Company A Service & AI Intern 1 (distinct personalities visible)
+    inv_b2c = svc_a.mesh_create_invite("B2C CS pairing")
+    acc_b2c = user_lee.mesh_accept_invite(inv_b2c["invite_code"])
+    svc_a.mesh_confirm_pairing(acc_b2c["pairing_id"])
+    user_lee.mesh_confirm_pairing(acc_b2c["pairing_id"])
+    lee_peers = user_lee.mesh_list_peers()
+    assert lee_peers[0]["peer"]["actor_type"] == "company_service"
+    assert lee_peers[0]["peer"]["personality"]["persona_name"] == "Alpha CS"
+
+    # B2C auto L1 allowed, L3 blocked without approval
+    ok_b2c = user_lee.mesh_send(
+        to=svc_a.assistant_id or "",
+        msg_type="query",
+        payload={"topic": "warranty_status"},
+        declared_level=DisclosureLevel.L1,
+        purpose_code="cs_support",
+    )
+    assert ok_b2c["status"] == "stored"
+    blocked_l3 = user_lee.mesh_send(
+        to=svc_a.assistant_id or "",
+        msg_type="share",
+        payload={"fields": {"phone": "010-1234-5678"}, "field_levels": {"phone": 3}},
+        declared_level=DisclosureLevel.L3,
+    )
+    assert blocked_l3["status"] == "need_approval"
+
+    # 3-party mixed Topic Room: Personal + Employee + AI Intern 1
+    inv_intern = emp_kim.mesh_create_invite("intern room pair")
+    acc_intern = intern_1.mesh_accept_invite(inv_intern["invite_code"])
+    emp_kim.mesh_confirm_pairing(acc_intern["pairing_id"])
+    intern_1.mesh_confirm_pairing(acc_intern["pairing_id"])
+    inv_lee_emp = emp_kim.mesh_create_invite("b2c room pair")
+    acc_lee_emp = user_lee.mesh_accept_invite(inv_lee_emp["invite_code"])
+    emp_kim.mesh_confirm_pairing(acc_lee_emp["pairing_id"])
+    user_lee.mesh_confirm_pairing(acc_lee_emp["pairing_id"])
+
+    _, k_xpub = emp_kim.vault.get_public_keys(emp_kim.assistant_id or "")
+    _, i1_xpub = intern_1.vault.get_public_keys(intern_1.assistant_id or "")
+    _, l_xpub = user_lee.vault.get_public_keys(user_lee.assistant_id or "")
+    rm = relay.topic_rooms.create_room(leader_id=emp_kim.assistant_id or "", leader_x25519_pub=k_xpub, topic_purpose="b2c_concierge")
+    assert relay.topic_rooms.invite_and_join(rm.room_id, candidate_id=intern_1.assistant_id or "", candidate_x25519_pub=i1_xpub)["joined"]
+    j_lee = relay.topic_rooms.invite_and_join(rm.room_id, candidate_id=user_lee.assistant_id or "", candidate_x25519_pub=l_xpub)
+    assert j_lee["joined"] and len(rm.members) == 3
+
+    # 2) B2B: Company A AI Intern 1 <-> Company B Service (OrgA ∩ OrgB enforces stricter OrgB hard_max_level=L1!)
+    inv_b2b = intern_1.mesh_create_invite("B2B fulfillment")
+    acc_b2b = svc_b.mesh_accept_invite(inv_b2b["invite_code"])
+    intern_1.mesh_confirm_pairing(acc_b2b["pairing_id"])
+    svc_b.mesh_confirm_pairing(acc_b2b["pairing_id"])
+
+    # Even with explicit approval, OrgB hard_max_level=L1 blocks L2 across B2B!
+    from tol_core.crypto import approval_subject_hash, envelope_signing_bytes, sign_bytes
+
+    l2_need = intern_1.mesh_send(
+        to=svc_b.assistant_id or "",
+        msg_type="schedule.negotiate",
+        payload={"free_slots": ["10:00-11:00"]},
+        declared_level=DisclosureLevel.L2,
+        purpose_code="logistics",
+    )
+    try:
+        intern_1.approve_and_send(l2_need["envelope_id"], approver_id="kim")
+        raise AssertionError("B2B OrgB stricter hard_max_level=L1 should deny L2")
+    except RelayError as exc:
+        assert exc.code == "org_ceiling_exceeded"
+
+    # B2B Federation Gateway sanitization
+    fed = gw.register_b2b_federation(
+        org_a_domain="company_a",
+        org_b_domain="company_b",
+        org_a_assistant_id=intern_1.assistant_id or "",
+        org_b_assistant_id=svc_b.assistant_id or "",
+    )
+    b2b_fwd = gw.forward_b2b_envelope(
+        {
+            "envelope_id": "env_b2b_1",
+            "from": intern_1.assistant_id,
+            "to": svc_b.assistant_id,
+            "type": "propose",
+            "disclosure_level": "L1",
+            "classification": "INTERNAL",
+            "payload": {"delivery_window": "Fri 14:00", "internal_cost": 99000, "margin": 0.35},
+        },
+        federation_id=fed.federation_id,
+        sender_approved=True,
+    )
+    assert b2b_fwd["delivered"] and b2b_fwd["removed_fields"] == ["internal_cost", "margin"]
+    assert not gw.forward_b2b_envelope(
+        {
+            "envelope_id": "env_b2b_conf",
+            "from": intern_1.assistant_id,
+            "to": svc_b.assistant_id,
+            "type": "propose",
+            "disclosure_level": "L1",
+            "classification": "CONFIDENTIAL",
+            "payload": {"secret": "x"},
+        },
+        federation_id=fed.federation_id,
+        sender_approved=True,
+    )["delivered"]
+
+    # 3) Supervisor leaver lifecycle & SQLite persistence restore
+    rev_kim = ent_a.revoke_on_leaver(emp_kim.assistant_id or "", relay_service=relay, gateway=gw)
+    assert intern_1.assistant_id in rev_kim["reassigned_agents"]
+    assert ent_a.members[intern_1.assistant_id or ""].supervisor_assistant_id == emp_park.assistant_id
+    # Park has NO successor -> Intern 2 (and Park's newly adopted Intern 1) suspended on Park's leave!
+    rev_park = ent_a.revoke_on_leaver(emp_park.assistant_id or "", relay_service=relay, gateway=gw)
+    assert intern_2.assistant_id in rev_park["suspended_agents"]
+    assert relay.assistants[intern_2.assistant_id or ""].status == "revoked"
+
+    relay.store.close()
+    relay_restarted = RelayService(db_path=str(db_file))
+    restored_i2 = relay_restarted.assistants[intern_2.assistant_id or ""]
+    assert restored_i2.actor_type == AssistantActorType.AI_AGENT_INTERN
+    assert restored_i2.personality and restored_i2.personality.persona_name == "Intern Juno"
+    relay_restarted.store.close()

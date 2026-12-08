@@ -21,6 +21,8 @@ from tol_core.crypto import (
     verify_bytes,
 )
 from tol_core.models import (
+    AssistantActorType,
+    AssistantPersonality,
     CapabilityDeclaration,
     ConformanceTier,
     DisclosureLevel,
@@ -73,6 +75,11 @@ class AssistantRecord:
     capability: CapabilityDeclaration | None = None
     previous_public_key: str | None = None
     previous_key_valid_until: datetime | None = None
+    actor_type: AssistantActorType = AssistantActorType.PERSONAL
+    organization_id: str | None = None
+    service_id: str | None = None
+    supervisor_assistant_id: str | None = None
+    personality: AssistantPersonality | None = None
 
 
 @dataclass
@@ -197,12 +204,32 @@ class RelayService:
         domain_id: str = "personal",
         x25519_public_key: str = "",
         capability: dict[str, Any] | None = None,
+        actor_type: AssistantActorType | str | None = None,
+        organization_id: str | None = None,
+        service_id: str | None = None,
+        supervisor_assistant_id: str | None = None,
+        personality: AssistantPersonality | dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         aid = assistant_id_from_public_key(public_key)
         cap_obj = CapabilityDeclaration(**capability) if capability else None
         if cap_obj and cap_obj.uses_console_functions:
             # Design §13.7.1 / §18.1: forbidding UI console-function capabilities
             raise RelayError(400, "console_function_capability_prohibited")
+
+        resolved_actor = AssistantActorType(actor_type) if actor_type is not None else (cap_obj.actor_type if cap_obj else AssistantActorType.PERSONAL)
+        resolved_org = organization_id or (cap_obj.organization_id if cap_obj else None) or (domain_id if domain_id != "personal" else None)
+        resolved_srv = service_id or (cap_obj.service_id if cap_obj else None)
+        resolved_sup = supervisor_assistant_id or (cap_obj.supervisor_assistant_id if cap_obj else None)
+        if personality is not None:
+            resolved_pers = personality if isinstance(personality, AssistantPersonality) else AssistantPersonality(**personality)
+        elif cap_obj and cap_obj.personality is not None:
+            resolved_pers = cap_obj.personality
+        else:
+            resolved_pers = None
+
+        if resolved_actor in (AssistantActorType.COMPANY_SERVICE, AssistantActorType.AI_AGENT_INTERN):
+            if not resolved_org or not resolved_sup:
+                raise RelayError(400, "org_and_supervisor_required_for_service_or_intern")
 
         nonce = secrets.token_urlsafe(20)
         exp = datetime.now(timezone.utc) + CHALLENGE_TTL
@@ -216,9 +243,19 @@ class RelayService:
             adapter_version=adapter_version,
             domain_id=domain_id,
             capability=cap_obj,
+            actor_type=resolved_actor,
+            organization_id=resolved_org,
+            service_id=resolved_srv,
+            supervisor_assistant_id=resolved_sup,
+            personality=resolved_pers,
         )
-        self.audit.append(actor_id=aid, action="assistant.challenge_issued", target=aid, detail={"platform_id": platform_id})
-        return {"assistant_id": aid, "nonce": nonce, "expires_at": iso_utc(exp)}
+        self.audit.append(
+            actor_id=aid,
+            action="assistant.challenge_issued",
+            target=aid,
+            detail={"platform_id": platform_id, "actor_type": resolved_actor.value, "organization_id": resolved_org},
+        )
+        return {"assistant_id": aid, "nonce": nonce, "expires_at": iso_utc(exp), "actor_type": resolved_actor.value}
 
     def verify_registration(self, *, assistant_id: str, nonce: str, signature: str) -> dict[str, Any]:
         rec = self.assistants.get(assistant_id)
@@ -393,6 +430,12 @@ class RelayService:
                 "public_key": peer.public_key,
                 "x25519_public_key": peer.x25519_public_key,
                 "platform_id": peer.platform_id,
+                "domain_id": peer.domain_id,
+                "actor_type": peer.actor_type.value,
+                "organization_id": peer.organization_id,
+                "service_id": peer.service_id,
+                "supervisor_assistant_id": peer.supervisor_assistant_id,
+                "personality": peer.personality.model_dump() if peer.personality else None,
             },
             "effective_policy": eff_pol.model_dump(),
             "open_threads": open_th,
@@ -604,9 +647,25 @@ class RelayService:
                 raise RelayError(403, "approval_subject_hash_mismatch")
             approval_verified = True
 
-        # Effective policy (intersection across sender, recipient confirm, org ceiling)
+        # Effective policy (intersection across sender, recipient, and cross-domain B2C/B2B org ceilings)
         sender_pol = pairing.policy_by_owner[from_id]
-        org_ceil = self.org_ceilings_by_domain.get(sender.domain_id)
+        sender_org = self.org_ceilings_by_domain.get(sender.domain_id)
+        recipient_org = self.org_ceilings_by_domain.get(recipient.domain_id)
+        if sender_org is not None and recipient_org is not None and sender.domain_id != recipient.domain_id:
+            org_ceil = compute_effective_policy(sender_org, recipient_org)
+            s_hard = int(sender_org.hard_max_level) if sender_org.hard_max_level is not None else None
+            r_hard = int(recipient_org.hard_max_level) if recipient_org.hard_max_level is not None else None
+            hard_vals = [v for v in (s_hard, r_hard) if v is not None]
+            org_ceil = org_ceil.model_copy(
+                update={
+                    "hard_max_level": DisclosureLevel(min(hard_vals)) if hard_vals else None,
+                    "classification_ceiling": InfoClassification(
+                        min(int(sender_org.classification_ceiling), int(recipient_org.classification_ceiling))
+                    ),
+                }
+            )
+        else:
+            org_ceil = sender_org or recipient_org
         decl_lvl_str = str(envelope.get("disclosure_level", "L1"))
         decl_lvl = DisclosureLevel(int(decl_lvl_str.lstrip("L")))
         cls_raw = str(envelope.get("classification", "PUBLIC")).upper()
@@ -770,6 +829,36 @@ class RelayService:
         rec = self.assistants.get(target_assistant_id)
         if rec is None:
             return {}
-        if rec.capability:
-            return rec.capability.model_dump()
-        return {"platform_id": rec.platform_id, "supported_types": list(CORE_BASE_TYPES)}
+        base = rec.capability.model_dump() if rec.capability else {"platform_id": rec.platform_id, "supported_types": list(CORE_BASE_TYPES)}
+        base.setdefault("actor_type", rec.actor_type.value)
+        base.setdefault("organization_id", rec.organization_id)
+        base.setdefault("service_id", rec.service_id)
+        base.setdefault("supervisor_assistant_id", rec.supervisor_assistant_id)
+        if rec.personality and not base.get("personality"):
+            base["personality"] = rec.personality.model_dump()
+        return base
+
+    def list_domain_directory(self, domain_id: str, *, actor_type: str | None = None) -> list[dict[str, Any]]:
+        """Discover active service, employee, or AI intern assistants registered under a domain (metadata only)."""
+        out: list[dict[str, Any]] = []
+        for rec in self.assistants.values():
+            if rec.status != "active":
+                continue
+            if rec.domain_id != domain_id and rec.organization_id != domain_id:
+                continue
+            if actor_type is not None and rec.actor_type.value != actor_type:
+                continue
+            out.append(
+                {
+                    "assistant_id": rec.assistant_id,
+                    "display_name": rec.display_name,
+                    "platform_id": rec.platform_id,
+                    "domain_id": rec.domain_id,
+                    "actor_type": rec.actor_type.value,
+                    "organization_id": rec.organization_id,
+                    "service_id": rec.service_id,
+                    "supervisor_assistant_id": rec.supervisor_assistant_id,
+                    "personality": rec.personality.model_dump() if rec.personality else None,
+                }
+            )
+        return out
