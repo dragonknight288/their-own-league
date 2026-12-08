@@ -1,0 +1,289 @@
+"""Enterprise Intranet Mesh & Hybrid Bridge Gateway (`§12`, `AT-17..24`, Patent `§§10–12`, Claims 19–25)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any
+
+from tol_core.crypto import approval_subject_hash, canonical_json, sha256_hex, uuid7
+from tol_core.models import (
+    DisclosureLevel,
+    InfoClassification,
+    PolicyObject,
+    iso_utc,
+)
+from tol_core.policy_engine import compute_effective_policy
+from tol_relay.ledger_ops import HashChainedAuditLedger
+
+
+@dataclass
+class OrgMember:
+    idp_subject: str
+    assistant_id: str
+    department_code: str
+    status: str = "active"  # active | suspended | ended
+    successor_assistant_id: str | None = None
+
+
+@dataclass
+class BridgePair:
+    bridge_id: str
+    personal_domain_id: str
+    enterprise_domain_id: str
+    personal_assistant_id: str
+    work_assistant_id: str
+    personal_consented: bool = False
+    work_employee_consented: bool = False
+    org_policy_approved: bool = False
+    allowed_types: set[str] = field(default_factory=lambda: {"schedule.negotiate", "schedule.availability"})
+    max_level_work_to_personal: DisclosureLevel = DisclosureLevel.L1
+    max_level_personal_to_work: DisclosureLevel = DisclosureLevel.L1
+    active: bool = False
+
+
+class EnterpriseDomainManager:
+    """Manages closed-intranet org members, SCIM/IdP lifecycle, org ceiling policy & admin separation (§12.4–12.5)."""
+
+    def __init__(self, domain_id: str, org_ceiling: PolicyObject) -> None:
+        self.domain_id = domain_id
+        self.org_ceiling = org_ceiling
+        self.members: dict[str, OrgMember] = {}  # assistant_id -> OrgMember
+        self.audit = HashChainedAuditLedger(domain_id)
+
+    def join_member(self, *, idp_subject: str, assistant_id: str, department_code: str, successor_id: str | None = None) -> OrgMember:
+        m = OrgMember(
+            idp_subject=idp_subject,
+            assistant_id=assistant_id,
+            department_code=department_code,
+            status="active",
+            successor_assistant_id=successor_id,
+        )
+        self.members[assistant_id] = m
+        self.audit.append(actor_id="idp_scim", action="org.member_joined", target=assistant_id, detail={"department": department_code})
+        return m
+
+    def move_department(self, assistant_id: str, new_department_code: str) -> dict[str, Any]:
+        m = self.members[assistant_id]
+        old = m.department_code
+        m.department_code = new_department_code
+        self.audit.append(
+            actor_id="idp_scim",
+            action="org.member_moved",
+            target=assistant_id,
+            detail={"from_dept": old, "to_dept": new_department_code, "reconfirm_pairings_required": True},
+        )
+        return {"assistant_id": assistant_id, "old_dept": old, "new_dept": new_department_code, "reconfirm_pairings_required": True}
+
+    def revoke_on_leaver(
+        self,
+        assistant_id: str,
+        *,
+        relay_service: Any = None,
+        gateway: HybridBridgeGateway | None = None,
+        handover_threads: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Claim 20 / AT-18: Immediately revoke key, terminate pairings, handover threads to successor, drop bridge allowlist."""
+        m = self.members[assistant_id]
+        m.status = "ended"
+        revoked_pairings = 0
+        if relay_service is not None:
+            revoked_pairings = relay_service.revoke_assistant_by_admin(assistant_id, reason="org_leaver")
+
+        handed_to: str | None = None
+        if handover_threads and m.successor_assistant_id:
+            handed_to = m.successor_assistant_id
+
+        removed_bridges: list[str] = []
+        if gateway is not None:
+            removed_bridges = gateway.remove_work_identity(assistant_id)
+
+        self.audit.append(
+            actor_id="idp_scim",
+            action="org.member_leaver_revoked",
+            target=assistant_id,
+            detail={
+                "revoked_pairings": revoked_pairings,
+                "handed_over_threads": handover_threads or [],
+                "successor_assistant_id": handed_to,
+                "removed_bridges": removed_bridges,
+            },
+        )
+        return {
+            "assistant_id": assistant_id,
+            "status": "ended",
+            "revoked_pairings": revoked_pairings,
+            "handed_over_to": handed_to,
+            "removed_bridges": removed_bridges,
+        }
+
+    def admin_read_body_attempt(self, admin_id: str, envelope_id: str) -> dict[str, Any]:
+        """AT-19 / §12.4: Structurally forbid org admins from reading envelope bodies, and audit the attempt."""
+        self.audit.append(
+            actor_id=admin_id,
+            action="org.admin_body_read_denied",
+            target=envelope_id,
+            detail={"reason": "structural_body_access_prohibited"},
+        )
+        return {"allowed": False, "reason": "structural_body_access_prohibited", "audited": True}
+
+
+class HybridBridgeGateway:
+    """Sole chokepoint between Personal Domain and Enterprise Work Domain (§12.6, Patent §§11–12, Claims 22–25)."""
+
+    def __init__(self, personal_audit: HashChainedAuditLedger | None = None, work_audit: HashChainedAuditLedger | None = None) -> None:
+        self.bridges: dict[str, BridgePair] = {}
+        self.allowlist_by_pair: dict[tuple[str, str], str] = {}
+        self.personal_audit = personal_audit or HashChainedAuditLedger("personal")
+        self.work_audit = work_audit or HashChainedAuditLedger("enterprise")
+
+    def register_self_bridge(
+        self,
+        *,
+        personal_assistant_id: str,
+        work_assistant_id: str,
+        personal_domain_id: str = "personal",
+        enterprise_domain_id: str = "enterprise",
+        personal_consented: bool = True,
+        work_employee_consented: bool = True,
+        org_policy_approved: bool = True,
+        allowed_types: set[str] | None = None,
+    ) -> BridgePair:
+        bid = f"brg_{uuid7()}"
+        active = bool(personal_consented and work_employee_consented and org_policy_approved)
+        pair = BridgePair(
+            bridge_id=bid,
+            personal_domain_id=personal_domain_id,
+            enterprise_domain_id=enterprise_domain_id,
+            personal_assistant_id=personal_assistant_id,
+            work_assistant_id=work_assistant_id,
+            personal_consented=personal_consented,
+            work_employee_consented=work_employee_consented,
+            org_policy_approved=org_policy_approved,
+            allowed_types=allowed_types or {"schedule.negotiate", "schedule.availability"},
+            active=active,
+        )
+        self.bridges[bid] = pair
+        self.allowlist_by_pair[(personal_assistant_id, work_assistant_id)] = bid
+        self.allowlist_by_pair[(work_assistant_id, personal_assistant_id)] = bid
+        return pair
+
+    def remove_work_identity(self, work_assistant_id: str) -> list[str]:
+        removed: list[str] = []
+        for bid, bp in self.bridges.items():
+            if bp.work_assistant_id == work_assistant_id and bp.active:
+                bp.active = False
+                removed.append(bid)
+                self.allowlist_by_pair.pop((bp.personal_assistant_id, bp.work_assistant_id), None)
+                self.allowlist_by_pair.pop((bp.work_assistant_id, bp.personal_assistant_id), None)
+        return removed
+
+    def forward_envelope(
+        self,
+        envelope: dict[str, Any],
+        *,
+        direction: str,  # "work_to_personal" | "personal_to_work"
+        sender_approved: bool = False,
+        org_policy_approved: bool = False,
+    ) -> dict[str, Any]:
+        """Execute boundary policy check, dual approval check, field sanitization/downgrade, and dual-domain hash linkage."""
+        src = str(envelope["from"])
+        dst = str(envelope["to"])
+        bid = self.allowlist_by_pair.get((src, dst))
+        if not bid or not self.bridges[bid].active:
+            self._audit_deny(envelope, direction, "bridge_not_authorized")
+            return {"delivered": False, "reason": "bridge_not_authorized"}
+
+        bp = self.bridges[bid]
+        classification_raw = str(envelope.get("classification", "PUBLIC")).upper()
+        cls_val = InfoClassification[classification_raw] if classification_raw in InfoClassification.__members__ else InfoClassification.INTERNAL
+        decl_level = DisclosureLevel(int(str(envelope.get("disclosure_level", "L1")).lstrip("L")))
+        msg_type = str(envelope["type"])
+
+        # Structural L3 block & CONFIDENTIAL/SECRET block across boundary (OD-12, AT-22, Claim 21 & 23)
+        if int(cls_val) >= int(InfoClassification.CONFIDENTIAL):
+            self._audit_deny(envelope, direction, "classification_confidential_blocked")
+            return {"delivered": False, "reason": "classification_confidential_blocked"}
+        if int(decl_level) >= int(DisclosureLevel.L3):
+            self._audit_deny(envelope, direction, "l3_cross_domain_blocked_even_if_approved")
+            return {"delivered": False, "reason": "l3_cross_domain_blocked_even_if_approved"}
+
+        if msg_type not in bp.allowed_types:
+            self._audit_deny(envelope, direction, "type_not_in_bridge_allowlist")
+            return {"delivered": False, "reason": "type_not_in_bridge_allowlist"}
+
+        # Boundary max check + Dual approval (Claim 23)
+        dir_cap = bp.max_level_work_to_personal if direction == "work_to_personal" else bp.max_level_personal_to_work
+        if int(decl_level) > int(dir_cap) and not (sender_approved and org_policy_approved):
+            self._audit_deny(envelope, direction, "dual_approval_required")
+            return {"delivered": False, "reason": "dual_approval_required"}
+
+        # Transform & Sanitize: strip sensitive fields and downgrade L2 -> L1 (Claim 22(c), AT-21)
+        origin_hash = approval_subject_hash(envelope)
+        orig_payload = dict(envelope.get("payload", {}))
+        sanitized_payload: dict[str, Any] = {}
+        removed_fields: list[str] = []
+
+        if msg_type in ("schedule.negotiate", "schedule.availability"):
+            blocks = []
+            slots = orig_payload.get("free_slots") or orig_payload.get("busy_blocks") or orig_payload.get("slots") or []
+            for s in slots:
+                if isinstance(s, dict):
+                    blocks.append({"start": s.get("start"), "end": s.get("end"), "label": "업무로 바쁨" if direction == "work_to_personal" else "개인 사정으로 불가"})
+                else:
+                    blocks.append({"slot": str(s), "label": "업무로 바쁨" if direction == "work_to_personal" else "개인 사정으로 불가"})
+            sanitized_payload["busy_blocks"] = blocks
+            sanitized_payload["purpose_code"] = orig_payload.get("purpose_code", "availability_sync")
+            for k in orig_payload:
+                if k not in ("free_slots", "busy_blocks", "slots", "purpose_code"):
+                    removed_fields.append(k)
+        else:
+            for k, v in orig_payload.items():
+                if k in ("title", "attendees", "location", "employee_id", "customer", "persona_card", "affect_signal"):
+                    removed_fields.append(k)
+                else:
+                    sanitized_payload[k] = v
+
+        # Downgrade disclosure level to <= L1, never upgrade (P-12 / §12.6)
+        new_level = min(int(decl_level), 1)
+        cross_id = f"xdom_{uuid7()}"
+        sanitized_env = dict(envelope)
+        sanitized_env["payload"] = sanitized_payload
+        sanitized_env["disclosure_level"] = f"L{new_level}"
+        sanitized_env["bridge_id"] = bid
+        sanitized_env["transform_log"] = {
+            "rule_version": "bridge-rules-v1",
+            "removed_fields": sorted(removed_fields),
+            "level_from": f"L{int(decl_level)}",
+            "level_to": f"L{new_level}",
+            "origin_hash": origin_hash,
+            "cross_domain_id": cross_id,
+        }
+        sanitized_hash = approval_subject_hash(sanitized_env)
+
+        # Dual-domain hash-linked audit WITHOUT storing body plaintext (Claim 24, AT-23)
+        audit_meta = {
+            "cross_domain_id": cross_id,
+            "bridge_id": bid,
+            "origin_hash": origin_hash,
+            "sanitized_hash": sanitized_hash,
+            "removed_fields": sorted(removed_fields),
+            "direction": direction,
+        }
+        self.work_audit.append(actor_id="hybrid_bridge", action="bridge.forwarded", target=cross_id, detail=audit_meta)
+        self.personal_audit.append(actor_id="hybrid_bridge", action="bridge.forwarded", target=cross_id, detail=audit_meta)
+
+        return {
+            "delivered": True,
+            "cross_domain_id": cross_id,
+            "sanitized_envelope": sanitized_env,
+            "origin_hash": origin_hash,
+            "sanitized_hash": sanitized_hash,
+            "removed_fields": sorted(removed_fields),
+        }
+
+    def _audit_deny(self, envelope: dict[str, Any], direction: str, reason: str) -> None:
+        eid = str(envelope.get("envelope_id", ""))
+        detail = {"reason": reason, "direction": direction, "envelope_id": eid}
+        self.work_audit.append(actor_id="hybrid_bridge", action="bridge.denied", target=eid, detail=detail)
+        self.personal_audit.append(actor_id="hybrid_bridge", action="bridge.denied", target=eid, detail=detail)

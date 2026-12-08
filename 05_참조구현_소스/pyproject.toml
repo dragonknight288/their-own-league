@@ -1,0 +1,33 @@
+[project]
+name = "their-own-league"
+version = "1.0.0"
+description = "Their Own League (그들만의리그) — Consent-Based Assistant Mesh Network Core SDK, Neutral Relay, Hybrid Gateway, Persona/Reality Twin & Ledger Governance"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+    "cryptography>=42",
+    "httpx>=0.27",
+    "websockets>=14",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "python-docx>=1.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["tol_core", "tol_relay"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]

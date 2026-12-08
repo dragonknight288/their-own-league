@@ -1,0 +1,46 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.15, pytest-9.2.0, pluggy-1.7.0 -- C:\Data\their-own-league_gemini\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Data\their-own-league_gemini
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, asyncio-1.5.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collecting ... collected 34 items
+
+tests/test_assistant_sdk.py::test_http_transport_onboarding_and_429_rate_limit PASSED [  2%]
+tests/test_assistant_sdk.py::test_http_transport_5xx_exponential_backoff_preserves_idempotency PASSED [  5%]
+tests/test_assistant_sdk.py::test_encrypted_key_vault_persistence_wrong_passphrase_and_key_rotation PASSED [  8%]
+tests/test_assistant_sdk.py::test_oob_approval_cards_tamper_l3_promotion_ban_and_aiops_l3 PASSED [ 11%]
+tests/test_assistant_sdk.py::test_quarantine_purpose_isolation_and_delivery_manager_and_agent_boundary PASSED [ 14%]
+tests/test_core_relay_and_acceptance.py::test_at01_unpaired_send_blocked_and_at02_forged_signature PASSED [ 17%]
+tests/test_core_relay_and_acceptance.py::test_at03_idempotency_at04_l3_approval_hash_tamper_at10_audit PASSED [ 20%]
+tests/test_core_relay_and_acceptance.py::test_at05_asymmetric_policy_at06_revoke_at08_roundtrips_at09_injection PASSED [ 23%]
+tests/test_core_relay_and_acceptance.py::test_v10_rolling_rate_limit_and_invite_reissue_and_e2e_and_owner_override PASSED [ 26%]
+tests/test_core_relay_and_acceptance.py::test_conformance_tiers_and_fastapi_http PASSED [ 29%]
+tests/test_extensions_enterprise_persona_twin_room_ledger.py::test_enterprise_intranet_and_hybrid_bridge_at17_to_at24 PASSED [ 32%]
+tests/test_extensions_enterprise_persona_twin_room_ledger.py::test_persona_and_location_and_7state_event_twin PASSED [ 35%]
+tests/test_extensions_enterprise_persona_twin_room_ledger.py::test_wakeup_broker_topic_room_and_ledger_governance PASSED [ 38%]
+tests/test_generated_docs.py::test_formal_patent_spec_structure_and_fixes PASSED [ 41%]
+tests/test_generated_docs.py::test_patent_companion_doc PASSED           [ 44%]
+tests/test_generated_docs.py::test_design_final_doc_structure_and_vectors PASSED [ 47%]
+tests/test_generated_docs.py::test_deployment_guide_md_and_docx PASSED   [ 50%]
+tests/test_generated_docs.py::test_claude_filing_package_upgraded PASSED [ 52%]
+tests/test_http_ws_and_remaining_at.py::test_http_rest_and_websocket_stream_e2e PASSED [ 55%]
+tests/test_http_ws_and_remaining_at.py::test_remaining_at_cases_and_topic_room_freeze_and_vectors PASSED [ 58%]
+tests/test_v1_completion_gaps.py::test_salted_merkle_selective_disclosure PASSED [ 61%]
+tests/test_v1_completion_gaps.py::test_dual_sealed_whisper_joint_open PASSED [ 64%]
+tests/test_v1_completion_gaps.py::test_event_twin_cas_checkin_and_floor_relay PASSED [ 67%]
+tests/test_v1_completion_gaps.py::test_topic_room_governance_cas_auto_cap_and_budget PASSED [ 70%]
+tests/test_v1_completion_gaps.py::test_sqlite_persistence_and_key_rotation_overlap PASSED [ 73%]
+tests/test_v1_completion_gaps.py::test_fastapi_app_routes_health_rotate_rooms_twins PASSED [ 76%]
+tests/test_yesmelord_dual_app_testbed.py::test_yesmelord_testbed_scenario[scenario_01_isolation_onboarding_and_sas_pairing] PASSED [ 79%]
+tests/test_yesmelord_dual_app_testbed.py::test_yesmelord_testbed_scenario[scenario_02_e2e_l2_schedule_negotiation] PASSED [ 82%]
+tests/test_yesmelord_dual_app_testbed.py::test_yesmelord_testbed_scenario[scenario_03_oob_l2_location_approval_and_rejection] PASSED [ 85%]
+tests/test_yesmelord_dual_app_testbed.py::test_yesmelord_testbed_scenario[scenario_04_l1_auto_and_l3_phone_request_human_handoff] PASSED [ 88%]
+tests/test_yesmelord_dual_app_testbed.py::test_yesmelord_testbed_scenario[scenario_05_prompt_injection_quarantine_and_relay_tamper_defense] PASSED [ 91%]
+tests/test_yesmelord_dual_app_testbed.py::test_yesmelord_testbed_scenario[scenario_06_asymmetric_policy_roundtrips_429_and_503_outage_retry] PASSED [ 94%]
+tests/test_yesmelord_dual_app_testbed.py::test_yesmelord_testbed_scenario[scenario_07_three_app_topic_room_e2e_mesh] PASSED [ 97%]
+tests/test_yesmelord_dual_app_testbed.py::test_yesmelord_testbed_scenario[scenario_08_tol_core_assistant_sdk_dual_yesmelord_simulation] PASSED [100%]
+
+============================= 34 passed in 32.75s =============================
